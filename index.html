@@ -575,10 +575,25 @@
     /* ---------- ПАНЕЛЬ КНОПОК ДЕЙСТВИЙ ---------- */
     .actions {
       display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: flex-start;
+      margin-top: 14px;
+    }
+
+    .actions-row {
+      display: flex;
       flex-wrap: wrap;
       gap: 10px;
       align-items: center;
-      margin-top: 14px;
+      width: 100%;
+    }
+
+    .actions-download-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
     }
 
     button.btn {
@@ -735,6 +750,21 @@
       box-shadow: var(--shadow-xs);
     }
 
+    .pill-count {
+      display: inline-block;
+      margin-left: 5px;
+      padding: 0 6px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(15, 23, 42, 0.08);
+      color: var(--text-secondary);
+    }
+    body.dark .pill-count {
+      background: rgba(248, 250, 252, 0.14);
+      color: var(--text);
+    }
+
     .search-input {
       height: 34px;
       width: 310px;
@@ -776,9 +806,16 @@
     table.spec-table tr.row-file-title td { background: #92d050; font-weight: 700; font-size: 14px; }
     table.spec-table tr.row-section td { background: #92d050; font-weight: 600; font-size: 12px; }
     table.spec-table tr.row-kper-warn td { background: #fffbeb; }
-    table.spec-table td.kper-cell-warn { background: #fef3c7; font-weight: 700; color: #92400e; cursor: help; }
-    table.spec-table td.missing-code-warn { background: #fef2f2; color: #991b1b; }
-    table.spec-table td.expired-code-warn { background: #fef3c7; color: #92400e; }
+    table.spec-table tr.row-changed td { background: #f0f9ff; }
+    table.spec-table td.cell-changed { background: #dbeafe !important; color: #1e3a8a; font-weight: 600; cursor: help; }
+    table.spec-table td.kper-cell-warn { background: #fef3c7 !important; font-weight: 700; color: #92400e; cursor: help; }
+    table.spec-table td.expired-code-warn { background: #fef3c7 !important; color: #92400e; cursor: help; }
+    table.spec-table td.diff-comment-cell { min-width: 260px; max-width: 420px; font-size: 11.5px; line-height: 1.4; color: #1e293b; }
+    table.spec-table td.diff-comment-cell .diff-entry { margin-bottom: 3px; }
+    table.spec-table td.diff-comment-cell .diff-entry:last-child { margin-bottom: 0; }
+    table.spec-table td.diff-comment-cell .diff-label { font-weight: 600; color: #1e40af; }
+    table.spec-table td.diff-comment-cell .diff-old { color: #64748b; }
+    table.spec-table td.diff-comment-cell .diff-new { color: #0f172a; font-weight: 600; }
     table.spec-table td.num { text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
     table.report-table thead th { background: var(--surface-muted); color: var(--text); font-weight: 600; white-space: nowrap; }
@@ -1038,12 +1075,15 @@
 
     <!-- Кнопки управления -->
     <div class="actions">
-      <button id="btnRunPipeline" class="btn btn-primary" type="button" disabled>Запустить всё (Обновить → Сформировать → Проверить)</button>
-      <button id="btnUpdateOnly" class="btn btn-outline" type="button" disabled>Обновить шаблон</button>
-      <button id="btnCheckOnly" class="btn btn-outline" type="button" disabled>Проверить</button>
-      <button id="btnDownloadSpec" class="btn btn-success hidden" type="button">Скачать сформированную спецификацию</button>
-      <button id="btnExportReport" class="btn btn-outline hidden" type="button">Скачать протокол сверки (.xlsx)</button>
-      <button id="btnClearFiles" class="btn btn-outline" type="button" disabled>Очистить список</button>
+      <div class="actions-row">
+        <button id="btnRunPipeline" class="btn btn-primary" type="button" disabled>Запустить всё (Обновить → Сформировать → Проверить)</button>
+        <button id="btnUpdateOnly" class="btn btn-outline" type="button" disabled>Обновить шаблон</button>
+        <button id="btnCheckOnly" class="btn btn-outline" type="button" disabled>Проверить спецификацию</button>
+        <button id="btnClearFiles" class="btn btn-outline" type="button" disabled>Очистить список</button>
+      </div>
+      <div class="actions-download-row" id="downloadActionsRow">
+        <button id="btnDownloadSpec" class="btn btn-success hidden" type="button">Скачать сформированную спецификацию</button>
+      </div>
     </div>
 
     <!-- Статус-лог -->
@@ -1071,7 +1111,7 @@
     <section id="viewSpec" class="card hidden">
       <div class="card-header">
         <div>
-          <h2 class="card-title">Сформированная спецификация (предпросмотр)</h2>
+          <h2 class="card-title" id="previewCardTitle">Сформированная спецификация (предпросмотр)</h2>
           <p class="card-desc" id="previewModeDesc"></p>
         </div>
       </div>
@@ -1079,6 +1119,7 @@
       <div class="toolbar">
         <div class="filter-pills" id="specFilterPills">
           <button type="button" class="filter-pill active" data-filter="all">Все строки</button>
+          <button type="button" class="filter-pill" data-filter="changed"><span id="labelFilterChanged">Изменённые</span><span id="countFilterChanged" class="pill-count">0</span></button>
           <button type="button" class="filter-pill" data-filter="kper">Расхождения Кпер.</button>
           <button type="button" class="filter-pill" data-filter="nocode">Без ФГИС / МДМ</button>
           <button type="button" class="filter-pill" data-filter="expired">Истёк срок ФСБЦ</button>
@@ -1209,6 +1250,15 @@
       NOTE_COL: 13,
       STRICT_NUMERIC_COLS: new Set([6, 11, 12]),
       CENTER_COLS: new Set([0, 3, 4, 5, 6, 7, 10, 11, 12]),
+      TRACKED_DIFF_COLS: [
+        { col: 1,  label: "Наименование", kind: "text" },
+        { col: 5,  label: "Ед. изм.", kind: "unit" },
+        { col: 8,  label: "Наименование кода заказа", kind: "text" },
+        { col: 9,  label: "Код ресурса (ФГИС)", kind: "text" },
+        { col: 10, label: "Ед. изм. (ФГИС)", kind: "unit" },
+        { col: 11, label: "Коэф. перевода", kind: "num" },
+        { col: 12, label: "Кол-во с Кпер.", kind: "num" }
+      ],
 
       NS_MAIN: "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
       NS_REL: "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
@@ -1233,6 +1283,7 @@
       specRows: [],
       specAuditRows: [],
       specMeta: null,
+      specMode: "build",
       specBlob: null,
       specFileName: "",
 
@@ -2691,6 +2742,94 @@
         };
       },
 
+      normCompareEmpty(val) {
+        if (val === null || val === undefined) return "";
+        const s = String(val).replace(/[\s\u00A0]+/g, " ").trim();
+        if (s === "" || s === "-" || s === "–" || s === "—") return "";
+        return s;
+      },
+
+      areSpecValuesEqual(kind, valA, valB) {
+        if (kind === "num") {
+          const na = Utils.parseNumber(valA);
+          const nb = Utils.parseNumber(valB);
+          if (!isNaN(na) && !isNaN(nb)) {
+            return Math.abs(na - nb) <= Math.max(1e-12, Math.max(Math.abs(na), Math.abs(nb)) * 1e-12);
+          }
+          return this.normCompareEmpty(valA).toLowerCase() === this.normCompareEmpty(valB).toLowerCase();
+        }
+        if (kind === "unit") {
+          const ua = this.normCompareEmpty(valA).toLowerCase()
+            .replace(/(\d)\s+([а-яa-zё]+)/gi, "$1$2")
+            .replace(/(\d)\s+(\d)/g, "$1$2");
+          const ub = this.normCompareEmpty(valB).toLowerCase()
+            .replace(/(\d)\s+([а-яa-zё]+)/gi, "$1$2")
+            .replace(/(\d)\s+(\d)/g, "$1$2");
+          return ua === ub;
+        }
+        return this.normCompareEmpty(valA).toLowerCase() === this.normCompareEmpty(valB).toLowerCase();
+      },
+
+      formatDiffValue(val, kind) {
+        if (val === null || val === undefined) return "пусто";
+        if (typeof val === "number" && Number.isFinite(val)) return Utils.formatPlainNumber(val);
+        const s = String(val).replace(/[\s\u00A0]+/g, " ").trim();
+        if (s === "") return "пусто";
+        if (kind === "num") {
+          const n = Utils.parseNumber(s);
+          if (!isNaN(n)) return Utils.formatPlainNumber(n);
+        }
+        return s;
+      },
+
+      diffSpecCells(beforeCells, afterCells, mode = "build", options = {}) {
+        const diffs = [];
+        for (const field of CONFIG.TRACKED_DIFF_COLS) {
+          const bVal = beforeCells[field.col];
+          const aVal = afterCells[field.col];
+          if (this.areSpecValuesEqual(field.kind, bVal, aVal)) continue;
+
+          const bStr = this.formatDiffValue(bVal, field.kind);
+          const aStr = this.formatDiffValue(aVal, field.kind);
+          const isExpiredNote = (mode === "check" && field.col === 9 && options.expiredFgis) ? " (срок ФСБЦ истёк)" : "";
+          const text = mode === "check"
+            ? `${field.label}: в файле «${bStr}» → по справ. «${aStr}»${isExpiredNote}`
+            : `${field.label}: «${bStr}» → «${aStr}»`;
+
+          diffs.push({
+            col: field.col,
+            label: field.label,
+            before: bStr,
+            after: aStr,
+            extra: isExpiredNote,
+            isCustomText: false,
+            text
+          });
+        }
+        return diffs;
+      },
+
+      appendCheckKperDiff(diffs, cells, kperAudit) {
+        if (!kperAudit || !kperAudit.mismatch) return;
+        const existingKperDiff = diffs.find(d => d.col === 12);
+        const expStr = Utils.formatPlainNumber(kperAudit.expected);
+        const actStr = Utils.formatPlainNumber(kperAudit.actual);
+        if (existingKperDiff) {
+          existingKperDiff.extra += ` (ошибка расчёта по текущему Кпер.: ${kperAudit.tip})`;
+          existingKperDiff.text += ` (ошибка расчёта по текущему Кпер.: ${kperAudit.tip})`;
+        } else {
+          diffs.push({
+            col: 12,
+            label: "Кол-во с Кпер.",
+            before: actStr,
+            after: expStr,
+            extra: "",
+            isCustomText: true,
+            text: `Кол-во с Кпер.: ${kperAudit.tip}`
+          });
+        }
+      },
+
       isMissingCode(cells) {
         const mdm = Utils.normText(cells[3]).toLowerCase();
         const fgis = Utils.normText(cells[9]).toLowerCase();
@@ -2699,7 +2838,7 @@
         return noMdm || noFgis;
       },
 
-      parseSOSheet(ws, sourceLabel, dictCtx) {
+      parseSOSheet(ws, sourceLabel, dictCtx, checkOnly = false) {
         const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: true });
         const fmt = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false });
         if (!raw.length) return { rows: [], excludedZeroOrEmpty: 0, foundHeader: false };
@@ -2737,9 +2876,20 @@
           }
 
           this.normalizeCellValues(cells);
-          const syncInfo = this.syncItemWithDictionaries(cells, dictCtx);
+          let syncInfo = { expiredFgis: false, missingMtrio: false, missingFgis: false };
+          let diffs = [];
+          if (checkOnly) {
+            if (dictCtx && dictCtx.hasDicts) {
+              const expectedCells = [...cells];
+              syncInfo = this.syncItemWithDictionaries(expectedCells, dictCtx);
+              diffs = this.diffSpecCells(cells, expectedCells, "check", { expiredFgis: syncInfo.expiredFgis });
+            }
+          } else {
+            syncInfo = this.syncItemWithDictionaries(cells, dictCtx);
+          }
+
           if (!currentBlock) ensureBlock("Позиции");
-          currentBlock.items.push({ cells, syncInfo });
+          currentBlock.items.push({ cells, syncInfo, diffs, rawRowIdx: i });
         }
 
         const hasAnyItems = blocks.some(b => b.items.length > 0);
@@ -2756,15 +2906,24 @@
             });
             for (const item of b.items) {
               const kperAudit = this.checkKperAudit(item.cells);
+              const itemDiffs = item.diffs ? [...item.diffs] : [];
+              if (checkOnly) this.appendCheckKperDiff(itemDiffs, item.cells, kperAudit);
+              const diffCols = {};
+              itemDiffs.forEach(d => {
+                diffCols[d.col] = diffCols[d.col] ? `${diffCols[d.col]}; ${d.text}` : d.text;
+              });
               result.push({
                 type: "item",
                 isFileTitle: false,
+                rawRowIdx: item.rawRowIdx,
                 kperMismatch: kperAudit.mismatch,
                 kperTip: kperAudit.tip,
                 kperExpected: kperAudit.expected,
                 missingCode: this.isMissingCode(item.cells),
                 expiredFgis: item.syncInfo.expiredFgis,
                 missingMtrio: item.syncInfo.missingMtrio,
+                diffs: itemDiffs,
+                diffCols,
                 cells: item.cells,
                 source: sourceLabel
               });
@@ -2774,7 +2933,7 @@
         return { rows: result, excludedZeroOrEmpty, foundHeader: true };
       },
 
-      parseReadySpecSheet(ws, sourceLabel, dictCtx) {
+      parseReadySpecSheet(ws, sourceLabel, dictCtx, checkOnly = false) {
         const raw = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: true });
         const fmt = XLSX.utils.sheet_to_json(ws, { header: 1, defval: "", raw: false });
         if (!raw.length) return { rows: [], excludedZeroOrEmpty: 0, foundHeader: false };
@@ -2810,17 +2969,38 @@
           }
 
           this.normalizeCellValues(cells);
-          const syncInfo = this.syncItemWithDictionaries(cells, dictCtx);
+          let syncInfo = { expiredFgis: false, missingMtrio: false, missingFgis: false };
+          let diffs = [];
+          if (checkOnly) {
+            if (dictCtx && dictCtx.hasDicts) {
+              const expectedCells = [...cells];
+              syncInfo = this.syncItemWithDictionaries(expectedCells, dictCtx);
+              diffs = this.diffSpecCells(cells, expectedCells, "check", { expiredFgis: syncInfo.expiredFgis });
+            }
+          } else {
+            syncInfo = this.syncItemWithDictionaries(cells, dictCtx);
+          }
+
           const kperAudit = this.checkKperAudit(cells);
+          if (checkOnly) this.appendCheckKperDiff(diffs, cells, kperAudit);
+
+          const diffCols = {};
+          diffs.forEach(d => {
+            diffCols[d.col] = diffCols[d.col] ? `${diffCols[d.col]}; ${d.text}` : d.text;
+          });
+
           rows.push({
             type: "item",
             isFileTitle: false,
+            rawRowIdx: i,
             kperMismatch: kperAudit.mismatch,
             kperTip: kperAudit.tip,
             kperExpected: kperAudit.expected,
             missingCode: this.isMissingCode(cells),
             expiredFgis: syncInfo.expiredFgis,
             missingMtrio: syncInfo.missingMtrio,
+            diffs,
+            diffCols,
             cells,
             source: sourceLabel
           });
@@ -3144,7 +3324,7 @@
       },
 
       // Этап 2 и 3: Генератор спецификации + комплексная проверка
-      async runStepGenerateAndCheck(dictCtx, shouldBuildBlob = true) {
+      async runStepGenerateAndCheck(dictCtx, shouldBuildBlob = true, checkOnly = false) {
         const singlePrefix = Utils.normText($("prefixInput").value) || "1";
         const isMultiple = state.files.length > 1;
         const renumberReady = $("renumberReadySpecs").checked;
@@ -3158,26 +3338,68 @@
         let kperWarnings = 0;
         let missingCodeCount = 0;
         let expiredFgisCount = 0;
+        let changedItemsCount = 0;
+        let dupCount = 0;
         const readLog = [];
         const warnings = [];
 
         for (let fileIdx = 0; fileIdx < state.files.length; fileIdx++) {
           const fObj = state.files[fileIdx];
-          // Если шаблон был пропатчен на Этапе 1, читаем обновлённый buffer (если нет — исходный)
-          const sourceBuf = fObj.patchedBlob ? await fObj.patchedBlob.arrayBuffer() : fObj.buffer;
+          // В режиме «Проверить спецификацию» всегда читаем исходный buffer без правок;
+          // в полном цикле читаем patchedBlob для генерации, а исходный buffer — для сравнения «было → стало».
+          const sourceBuf = (!checkOnly && fObj.patchedBlob) ? await fObj.patchedBlob.arrayBuffer() : fObj.buffer;
           const wb = XLSX.read(sourceBuf, { type: "array", cellText: true, cellNF: true, cellDates: false });
+          const origWb = (!checkOnly && fObj.patchedBlob)
+            ? XLSX.read(fObj.buffer, { type: "array", cellText: true, cellNF: true, cellDates: false })
+            : (!checkOnly ? wb : null);
           const soSheets = SpecGeneratorModule.getTargetSOSheets(wb);
           const fileRows = [];
           const fileSheetsRead = [];
           const isTemplate = soSheets.length > 0;
 
+          const attachBeforeDiffs = (sheetName, parsedRows, isSoSheet) => {
+            if (checkOnly || !origWb || !dictCtx || !dictCtx.hasDicts) return;
+            const origWs = origWb.Sheets[sheetName];
+            if (!origWs) return;
+            const origParsed = isSoSheet
+              ? SpecGeneratorModule.parseSOSheet(origWs, `${fObj.name} [${sheetName}]`, { hasDicts: false }, false)
+              : SpecGeneratorModule.parseReadySpecSheet(origWs, `${fObj.name} [${sheetName}]`, { hasDicts: false }, false);
+            if (!origParsed.foundHeader) return;
+
+            const origByRowIdx = new Map();
+            origParsed.rows.forEach(or => {
+              if (or.type === "item" && or.rawRowIdx !== undefined) {
+                origByRowIdx.set(or.rawRowIdx, or);
+              }
+            });
+
+            parsedRows.forEach(pr => {
+              if (pr.type !== "item") return;
+              const origRow = origByRowIdx.get(pr.rawRowIdx);
+              if (!origRow) return;
+              const diffs = SpecGeneratorModule.diffSpecCells(origRow.cells, pr.cells, "build");
+              pr.diffs = diffs;
+              const diffCols = {};
+              diffs.forEach(d => {
+                diffCols[d.col] = d.text;
+              });
+              pr.diffCols = diffCols;
+            });
+          };
+
           if (isTemplate) {
             for (const sheetName of soSheets) {
-              const parsed = SpecGeneratorModule.parseSOSheet(wb.Sheets[sheetName], `${fObj.name} [${sheetName}]`, dictCtx);
+              const parsed = SpecGeneratorModule.parseSOSheet(
+                wb.Sheets[sheetName],
+                `${fObj.name} [${sheetName}]`,
+                dictCtx,
+                checkOnly
+              );
               if (!parsed.foundHeader) {
                 warnings.push(`На листе «${sheetName}» файла «${fObj.name}» не распознана шапка.`);
                 continue;
               }
+              attachBeforeDiffs(sheetName, parsed.rows, true);
               sheetsCount++;
               fileSheetsRead.push(sheetName);
               totalExcluded += parsed.excludedZeroOrEmpty;
@@ -3186,8 +3408,14 @@
           } else {
             let matched = 0;
             for (const sheetName of wb.SheetNames) {
-              const parsed = SpecGeneratorModule.parseReadySpecSheet(wb.Sheets[sheetName], `${fObj.name} [${sheetName}]`, dictCtx);
+              const parsed = SpecGeneratorModule.parseReadySpecSheet(
+                wb.Sheets[sheetName],
+                `${fObj.name} [${sheetName}]`,
+                dictCtx,
+                checkOnly
+              );
               if (!parsed.foundHeader) continue;
+              attachBeforeDiffs(sheetName, parsed.rows, false);
               matched++;
               sheetsCount++;
               fileSheetsRead.push(sheetName);
@@ -3203,7 +3431,7 @@
           const firstSection = fileRows.find(r => r.type === "section");
           if (firstSection) firstSection.isFileTitle = true;
 
-          if (isTemplate || !isMultiple || renumberReady) {
+          if (!checkOnly && (isTemplate || !isMultiple || renumberReady)) {
             const prefix = isMultiple ? String(fileIdx + 1) : singlePrefix;
             totalItems += SpecGeneratorModule.applyNumbering(fileRows, prefix);
           } else {
@@ -3226,12 +3454,29 @@
           allRows.push(...fileRows);
         }
 
-        if (isMultiple && !renumberReady) {
+        if (checkOnly || (isMultiple && !renumberReady)) {
           const dups = SpecGeneratorModule.findDuplicateNumbers(allRows);
           if (dups.length) {
+            dupCount = dups.length;
+            const dupSet = new Set(dups);
             warnings.push(`Найдены дубликаты номеров позиций (${dups.length}): ${dups.slice(0, 5).join(", ")}`);
             dups.forEach(p => auditRows.push(["Дубликат позиции", p, "", "", "Повторяющийся номер позиции"]));
+            if (checkOnly) {
+              for (const r of allRows) {
+                if (r.type !== "item") continue;
+                const pos = Utils.normText(r.cells[0]);
+                if (pos && dupSet.has(pos)) {
+                  const dupText = `Поз.: дубликат номера «${pos}»`;
+                  r.diffs.push({ col: 0, label: "Поз.", before: pos, after: pos, extra: "", isCustomText: true, text: dupText });
+                  r.diffCols[0] = dupText;
+                }
+              }
+            }
           }
+        }
+
+        for (const r of allRows) {
+          if (r.type === "item" && r.diffs && r.diffs.length > 0) changedItemsCount++;
         }
 
         if (kperWarnings > 0) {
@@ -3243,10 +3488,14 @@
 
         state.specRows = allRows;
         state.specAuditRows = auditRows;
+        state.specMode = checkOnly ? "check" : "build";
         state.specMeta = {
-          mode: isMultiple
-            ? "Объединено по порядку файлов (1.1…, 2.1…)"
-            : `Сформировано (${singlePrefix}.1…)`,
+          mode: checkOnly
+            ? "Режим проверки без изменений (исходные файлы: шаблоны и спецификации)"
+            : (isMultiple
+                ? "Объединено по порядку файлов (1.1…, 2.1…)"
+                : `Сформировано (${singlePrefix}.1…)`),
+          checkOnly,
           syncedWithDicts: Boolean(dictCtx && dictCtx.hasDicts),
           filesCount: state.files.length,
           sheetsCount,
@@ -3254,14 +3503,17 @@
           excludedCount: totalExcluded,
           kperWarnings,
           missingCodeCount,
-          expiredFgisCount
+          expiredFgisCount,
+          changedItemsCount,
+          dupCount
         };
 
-        if (shouldBuildBlob && allRows.length > 0) {
+        if (!checkOnly && shouldBuildBlob && allRows.length > 0) {
           state.specFileName = this.getOutputFilename();
           state.specBlob = await SpecGeneratorModule.buildStyledXlsxBlob(allRows, includeAudit ? auditRows : []);
         } else {
           state.specBlob = null;
+          state.specFileName = "";
         }
 
         return { allRows, auditRows, readLog, warnings, meta: state.specMeta };
@@ -3310,7 +3562,7 @@
             return;
           }
 
-          statusLines.push(`Этап 2 (Генератор): сформировано позиций — ${gen.meta.itemsCount}, исключено пустых/нулевых — ${gen.meta.excludedCount}.`);
+          statusLines.push(`Этап 2 (Генератор): сформировано позиций — ${gen.meta.itemsCount}, изменено — ${gen.meta.changedItemsCount}, исключено пустых/нулевых — ${gen.meta.excludedCount}.`);
           statusLines.push(`Этап 3 (Проверка): ошибок Кпер. — ${gen.meta.kperWarnings}, без ФГИС/МДМ — ${gen.meta.missingCodeCount}, истёк ФСБЦ — ${gen.meta.expiredFgisCount}.`);
           if (gen.readLog.length) statusLines.push("Прочитанные листы:\n• " + gen.readLog.join("\n• "));
           if (gen.warnings.length) allWarnings.push(...gen.warnings);
@@ -3402,14 +3654,14 @@
         }
       },
 
-      // Отдельная кнопка «Проверить»
+      // Отдельная кнопка «Проверить спецификацию» (строго без изменений и пересчёта)
       async runCheckOnly() {
         if (state.isBusy || !state.files.length) return;
         if (!await UIModule.verifyLibraries()) return;
 
         UIModule.setBusy(true);
         UIModule.setStepStates("", "", "active");
-        UIModule.showStatus("Выполняется комплексная проверка…", "info");
+        UIModule.showStatus("Проверяю загруженные спецификации и шаблоны без изменений…", "info");
 
         try {
           const hasDicts = this.hasBothDicts();
@@ -3422,33 +3674,60 @@
             dictCtx = { hasDicts: true, mtrioMap: state.mtrioMap, activeMap, expiredCodes, toLower };
           }
 
-          const gen = await this.runStepGenerateAndCheck(dictCtx, true);
-          UIModule.setStepStates(hasDicts ? "done" : "skipped", "done", "done");
+          const gen = await this.runStepGenerateAndCheck(dictCtx, false, true);
+          if (!gen.allRows.length) {
+            UIModule.setStepStates("", "", "skipped");
+            UIModule.showStatus("Не найдено листов СО или готовой спецификации для проверки.\n" + gen.warnings.join("\n"), "error");
+            UIModule.renderAllResults();
+            return;
+          }
+
+          UIModule.setStepStates("", "", "done");
 
           state.historyItems = await StorageModule.addHistory({
-            action: "Проверка спецификации",
+            action: "Проверка спецификации (без правок)",
             files: state.files.map(f => f.name).join(", "),
             itemsCount: gen.meta.itemsCount,
-            changedCount: state.reportLogs.filter(x => x.isChanged).length,
+            changedCount: gen.meta.changedItemsCount,
             kperWarnings: gen.meta.kperWarnings,
             dictIssues: gen.meta.expiredFgisCount + gen.meta.missingCodeCount
           });
 
+          state.specFilter = "all";
+          state.specQuery = "";
+          state.specLimit = CONFIG.PREVIEW_PAGE_SIZE;
+          $("specSearch").value = "";
+
           UIModule.renderAllResults();
           UIModule.switchView("spec");
 
-          const hasProblems = gen.meta.kperWarnings > 0 || gen.meta.expiredFgisCount > 0 || gen.meta.missingCodeCount > 0;
+          const hasProblems =
+            gen.meta.kperWarnings > 0 ||
+            gen.meta.expiredFgisCount > 0 ||
+            gen.meta.changedItemsCount > 0 ||
+            gen.meta.dupCount > 0;
           if (!hasProblems && hasDicts && gen.allRows.length > 0) {
             $("noDiffModal").classList.remove("hidden");
           }
 
-          const summary = `Проверка завершена. Позиций: ${gen.meta.itemsCount}, ошибок Кпер.: ${gen.meta.kperWarnings}, без ФГИС/МДМ: ${gen.meta.missingCodeCount}, истёк ФСБЦ: ${gen.meta.expiredFgisCount}.`;
+          const summary =
+            `Проверка завершена (файлы не изменялись). Позиций: ${gen.meta.itemsCount}, ` +
+            `расхождений: ${gen.meta.changedItemsCount}, ошибок Кпер.: ${gen.meta.kperWarnings}, ` +
+            `дубликатов поз.: ${gen.meta.dupCount}, без ФГИС/МДМ: ${gen.meta.missingCodeCount}, ` +
+            `истёк ФСБЦ: ${gen.meta.expiredFgisCount}.`;
+          const extras = gen.readLog.length ? "\nПрочитанные листы:\n• " + gen.readLog.join("\n• ") : "";
           if (!hasDicts) {
-            UIModule.showStatus(summary + "\nВнимание: справочники МТРиО/ФСБЦ не загружены, выполнена только проверка Кпер. и наличия кодов.", "warn");
+            UIModule.showStatus(
+              summary + extras + "\nВнимание: справочники МТРиО/ФСБЦ не загружены, выполнена только проверка Кпер., дубликатов и наличия кодов.",
+              "warn"
+            );
           } else if (hasProblems) {
-            UIModule.showStatus(summary + "\nИспользуйте фильтры в таблице ниже для просмотра расхождений.", "warn");
+            UIModule.showStatus(
+              summary + extras + "\nОткройте вкладку «Расхождения» ниже для детального просмотра.",
+              "warn"
+            );
           } else {
-            UIModule.showStatus(summary, "success");
+            UIModule.showStatus(summary + extras, "success");
           }
         } catch (err) {
           console.error(err);
@@ -3458,48 +3737,6 @@
         }
       },
 
-      exportReportExcel() {
-        if (typeof window.XLSX === "undefined") {
-          UIModule.showLibErrorModal(false, typeof window.JSZip !== "undefined");
-          return;
-        }
-        const wb = XLSX.utils.book_new();
-        if (state.reportLogs.length > 0) {
-          const rows = state.reportLogs.map(item => ({
-            "Файл / Лист / Таблица": item.location,
-            "Строка": item.row,
-            "Код МДМ": item.code,
-            "Было наименование": item.oldName,
-            "Стало наименование": item.name,
-            "Тип, марка": item.type,
-            "Ед. изм.": item.ed,
-            "Было код ФСБЦ": item.oldFgisCode,
-            "Стало код ФСБЦ": item.fgisCode,
-            "Наименование ФСБЦ": item.fgisName,
-            "Ед. ФСБЦ": item.fgisEd,
-            "Коэф. перевода": item.coef,
-            "Пересчёт Кол-во с Кпер.": item.qtyRecalculated ? "Да" : "Нет",
-            "Найден в МТРиО": item.inMtrio ? "Да" : "Нет",
-            "Статус ФСБЦ": item.inFgis ? "Действует" : (item.isExpired ? "Истёк срок" : "Отсутствует")
-          }));
-          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "Протокол обновления");
-        }
-        if (state.specAuditRows.length > 0) {
-          const aRows = state.specAuditRows.map(r => ({
-            "Тип проверки": r[0],
-            "Поз.": r[1],
-            "Наименование": r[2],
-            "Источник": r[3],
-            "Детали": r[4]
-          }));
-          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(aRows), "Проверка спецификации");
-        }
-        if (wb.SheetNames.length === 0) {
-          UIModule.showStatus("Нет данных для выгрузки протокола сверки.", "info");
-          return;
-        }
-        XLSX.writeFile(wb, "Протокол_обновления_и_проверки.xlsx");
-      }
     };
 
     /* =========================================================================
@@ -3715,7 +3952,6 @@
         $("btnClearFiles").disabled = state.isBusy || !hasFiles;
 
         $("btnDownloadSpec").classList.toggle("hidden", !state.specBlob);
-        $("btnExportReport").classList.toggle("hidden", state.reportLogs.length === 0 && state.specAuditRows.length === 0);
 
         $("countTabSpec").textContent = state.specMeta ? state.specMeta.itemsCount : 0;
         $("countTabReport").textContent = state.reportLogs.length;
@@ -3744,11 +3980,36 @@
         const meta = state.specMeta;
         if (!meta) return;
 
-        $("previewModeDesc").textContent = meta.mode + (meta.syncedWithDicts ? " • Синхронизировано со справочниками МТРиО/ФСБЦ" : " • Без справочников МТРиО/ФСБЦ");
+        const isCheckMode = Boolean(meta.checkOnly);
+        const changedLabel = isCheckMode ? "Расхождения" : "Изменённые";
+        const changedKpiLabel = isCheckMode ? "Расхождений" : "Изменено";
+        const showCommentCol = state.specFilter === "changed";
+        const colSpanTotal = showCommentCol ? 15 : 14;
+
+        $("previewCardTitle").textContent = isCheckMode
+          ? "Проверка спецификации (предпросмотр без изменений)"
+          : "Сформированная спецификация (предпросмотр)";
+        $("labelFilterChanged").textContent = changedLabel;
+        $("countFilterChanged").textContent = meta.changedItemsCount || 0;
+
+        document.querySelectorAll("#specFilterPills .filter-pill").forEach(b => {
+          b.classList.toggle("active", b.dataset.filter === state.specFilter);
+        });
+
+        const dictSuffix = isCheckMode
+          ? (meta.syncedWithDicts
+              ? " • Сверено со справочниками МТРиО/ФСБЦ"
+              : " • Без справочников МТРиО/ФСБЦ (только Кпер., дубликаты и коды)")
+          : (meta.syncedWithDicts
+              ? " • Синхронизировано со справочниками МТРиО/ФСБЦ"
+              : " • Без справочников МТРиО/ФСБЦ");
+
+        $("previewModeDesc").textContent = meta.mode + dictSuffix;
         $("previewStats").innerHTML = `
           <div class="kpi-card"><div class="kpi-label">Файлов</div><div class="kpi-value">${meta.filesCount}</div></div>
           <div class="kpi-card"><div class="kpi-label">Листов</div><div class="kpi-value">${meta.sheetsCount}</div></div>
           <div class="kpi-card"><div class="kpi-label">Позиций</div><div class="kpi-value ok">${meta.itemsCount}</div></div>
+          <div class="kpi-card"><div class="kpi-label">${changedKpiLabel}</div><div class="kpi-value ${meta.changedItemsCount ? "warn" : ""}">${meta.changedItemsCount || 0}</div></div>
           <div class="kpi-card"><div class="kpi-label">Исключено</div><div class="kpi-value">${meta.excludedCount}</div></div>
           <div class="kpi-card"><div class="kpi-label">Ошибок Кпер.</div><div class="kpi-value ${meta.kperWarnings ? "warn" : ""}">${meta.kperWarnings}</div></div>
           <div class="kpi-card"><div class="kpi-label">Без ФГИС/МДМ</div><div class="kpi-value ${meta.missingCodeCount ? "warn" : ""}">${meta.missingCodeCount}</div></div>
@@ -3757,12 +4018,15 @@
 
         const q = state.specQuery.trim().toLowerCase();
         const filtered = state.specRows.filter(row => {
+          const hasDiffs = row.type === "item" && Array.isArray(row.diffs) && row.diffs.length > 0;
+          if (state.specFilter === "changed" && !hasDiffs) return false;
           if (state.specFilter === "kper" && (row.type !== "item" || !row.kperMismatch)) return false;
           if (state.specFilter === "nocode" && (row.type !== "item" || !row.missingCode)) return false;
           if (state.specFilter === "expired" && (row.type !== "item" || !row.expiredFgis)) return false;
           if (q) {
             if (row.type === "section") return Utils.normText(row.cells[1]).toLowerCase().includes(q);
-            const hay = [row.cells[0], row.cells[1], row.cells[2], row.cells[3], row.cells[9], row.cells[13]]
+            const diffText = hasDiffs ? row.diffs.map(d => d.text).join(" ") : "";
+            const hay = [row.cells[0], row.cells[1], row.cells[2], row.cells[3], row.cells[9], row.cells[13], diffText]
               .map(v => String(v ?? "").toLowerCase()).join(" ");
             return hay.includes(q);
           }
@@ -3770,30 +4034,65 @@
         });
 
         const visible = filtered.slice(0, state.specLimit);
-        const thead = `<thead><tr>${CONFIG.SPEC_HEADERS.map(h => `<th>${Utils.escapeHtml(h)}</th>`).join("")}</tr></thead>`;
+        const commentHeader = isCheckMode
+          ? "Расхождения (в файле → по справочнику)"
+          : "Что изменилось (было → стало)";
+        const headers = showCommentCol ? [...CONFIG.SPEC_HEADERS, commentHeader] : CONFIG.SPEC_HEADERS;
+        const thead = `<thead><tr>${headers.map(h => `<th>${Utils.escapeHtml(h)}</th>`).join("")}</tr></thead>`;
+
         const tbody = visible.length
           ? visible.map(row => {
+              const hasDiffs = row.type === "item" && Array.isArray(row.diffs) && row.diffs.length > 0;
               const cls = row.type === "section"
                 ? (row.isFileTitle ? "row-file-title" : "row-section")
-                : (row.kperMismatch ? "row-kper-warn" : "");
+                : (showCommentCol && hasDiffs
+                    ? "row-changed"
+                    : (row.kperMismatch ? "row-kper-warn" : ""));
+
               const tds = row.cells.map((c, idx) => {
                 const isNum = CONFIG.CENTER_COLS.has(idx) && row.type === "item";
-                const warnKper = row.kperMismatch && idx === 12 ? " kper-cell-warn" : "";
+                const diffMsg = (row.type === "item" && row.diffCols && row.diffCols[idx]) ? row.diffCols[idx] : "";
+                const isChangedCell = Boolean(diffMsg);
+
+                const warnKper = row.type === "item" && row.kperMismatch && idx === 12 ? " kper-cell-warn" : "";
                 const warnExpired = row.type === "item" && row.expiredFgis && idx === 9 ? " expired-code-warn" : "";
-                const warnCode = row.type === "item" && row.missingCode && !row.expiredFgis && (idx === 3 || idx === 9) &&
-                  (!Utils.normText(c) || Utils.normText(c) === "-" || Utils.normText(c).toLowerCase() === "отсутствует")
-                  ? " missing-code-warn" : "";
-                const titleAttr = (row.kperMismatch && idx === 12 && row.kperTip)
-                  ? ` title="${Utils.escapeHtml(row.kperTip)}"`
-                  : (row.expiredFgis && idx === 9 ? ' title="Срок действия кода ФСБЦ истёк"' : "");
+                const changedCls = isChangedCell ? " cell-changed" : "";
+
+                const tips = [];
+                if (diffMsg) tips.push(diffMsg);
+                if (row.type === "item" && row.kperMismatch && idx === 12 && row.kperTip && !diffMsg.includes(row.kperTip)) {
+                  tips.push(row.kperTip);
+                }
+                if (row.type === "item" && row.expiredFgis && idx === 9 && !diffMsg.includes("истёк")) {
+                  tips.push("Срок действия кода ФСБЦ истёк");
+                }
+                const titleAttr = tips.length ? ` title="${Utils.escapeHtml(tips.join(" | "))}"` : "";
+
                 const displayVal = (row.type === "item" && CONFIG.STRICT_NUMERIC_COLS.has(idx) && typeof c === "number")
                   ? Utils.formatPlainNumber(c)
                   : c;
-                return `<td class="${isNum ? "num" : ""}${warnKper}${warnExpired}${warnCode}"${titleAttr}>${Utils.escapeHtml(displayVal)}</td>`;
-              }).join("");
-              return `<tr class="${cls}">${tds}</tr>`;
+                return `<td class="${isNum ? "num" : ""}${changedCls}${warnKper}${warnExpired}"${titleAttr}>${Utils.escapeHtml(displayVal)}</td>`;
+              });
+
+              if (showCommentCol) {
+                const commentHtml = hasDiffs
+                  ? row.diffs.map(d => {
+                      if (d.isCustomText) {
+                        const prefix = d.label + ": ";
+                        const body = d.text.startsWith(prefix) ? d.text.slice(prefix.length) : d.text;
+                        return `<div class="diff-entry"><span class="diff-label">${Utils.escapeHtml(d.label)}:</span> ${Utils.escapeHtml(body)}</div>`;
+                      }
+                      const prefix = isCheckMode ? "в файле " : "";
+                      const arrowLabel = isCheckMode ? " → по справ. " : " → ";
+                      return `<div class="diff-entry"><span class="diff-label">${Utils.escapeHtml(d.label)}:</span> ${prefix}<span class="diff-old">«${Utils.escapeHtml(d.before)}»</span>${arrowLabel}<span class="diff-new">«${Utils.escapeHtml(d.after)}»</span>${Utils.escapeHtml(d.extra || "")}</div>`;
+                    }).join("")
+                  : "";
+                tds.push(`<td class="diff-comment-cell">${commentHtml}</td>`);
+              }
+
+              return `<tr class="${cls}">${tds.join("")}</tr>`;
             }).join("")
-          : '<tr><td colspan="14" style="text-align:center;padding:24px;color:#64748b;">По текущему фильтру строк не найдено.</td></tr>';
+          : `<tr><td colspan="${colSpanTotal}" style="text-align:center;padding:24px;color:#64748b;">По текущему фильтру строк не найдено.</td></tr>`;
 
         $("previewTable").innerHTML = `${thead}<tbody>${tbody}</tbody>`;
 
@@ -4001,15 +4300,18 @@
       $("btnDownloadSpec").addEventListener("click", () => {
         if (state.specBlob) Utils.triggerDownload(state.specBlob, state.specFileName || PipelineController.getOutputFilename());
       });
-      $("btnExportReport").addEventListener("click", () => PipelineController.exportReportExcel());
-
       $("btnClearFiles").addEventListener("click", () => {
         if (state.isBusy) return;
         state.files = [];
         state.specRows = [];
         state.specAuditRows = [];
         state.specMeta = null;
+        state.specMode = "build";
+        state.specFilter = "all";
+        state.specQuery = "";
+        $("specSearch").value = "";
         state.specBlob = null;
+        state.specFileName = "";
         state.reportLogs = [];
         state.patchWarnings = [];
         UIModule.setStepStates("", "", "");
