@@ -13,30 +13,47 @@
   <script>
     (function () {
       const XLSX_CDNS = [
-        "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js",
-        "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
-        "https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js"
+        { url: "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js", version: "0.20.3", fallback: false },
+        { url: "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js", version: "0.18.5", fallback: true },
+        { url: "https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js", version: "0.18.5", fallback: true }
       ];
       const JSZIP_CDNS = [
-        "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js",
-        "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js",
-        "https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"
+        { url: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js", version: "3.10.1", fallback: false },
+        { url: "https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js", version: "3.10.1", fallback: true },
+        { url: "https://unpkg.com/jszip@3.10.1/dist/jszip.min.js", version: "3.10.1", fallback: true }
       ];
 
-      function loadScriptSequential(urls, checkGlobal) {
+      function loadScriptSequential(sources, checkGlobal, getVersion) {
         return new Promise((resolve) => {
-          if (checkGlobal()) return resolve(true);
+          if (checkGlobal()) {
+            const v = getVersion() || sources[0].version;
+            return resolve({ ok: true, url: "already-loaded", version: v, fallback: v !== sources[0].version });
+          }
           let idx = 0;
           function tryNext() {
-            if (checkGlobal()) return resolve(true);
-            if (idx >= urls.length) return resolve(false);
-            const url = urls[idx++];
+            if (checkGlobal()) {
+              const v = getVersion() || sources[0].version;
+              return resolve({ ok: true, url: "already-loaded", version: v, fallback: v !== sources[0].version });
+            }
+            if (idx >= sources.length) {
+              return resolve({ ok: false, url: "", version: "", fallback: false });
+            }
+            const item = sources[idx++];
             const s = document.createElement("script");
-            s.src = url;
+            s.src = item.url;
             s.async = true;
             s.onload = () => {
-              if (checkGlobal()) resolve(true);
-              else tryNext();
+              if (checkGlobal()) {
+                const detectedVer = getVersion() || item.version;
+                resolve({
+                  ok: true,
+                  url: item.url,
+                  version: detectedVer,
+                  fallback: Boolean(item.fallback || detectedVer !== sources[0].version)
+                });
+              } else {
+                tryNext();
+              }
             };
             s.onerror = () => tryNext();
             document.head.appendChild(s);
@@ -46,9 +63,17 @@
       }
 
       window.__libsReadyPromise = Promise.all([
-        loadScriptSequential(XLSX_CDNS, () => typeof window.XLSX !== "undefined"),
-        loadScriptSequential(JSZIP_CDNS, () => typeof window.JSZip !== "undefined")
-      ]).then(([xlsxOk, jszipOk]) => ({ xlsxOk, jszipOk }));
+        loadScriptSequential(XLSX_CDNS, () => typeof window.XLSX !== "undefined", () => (window.XLSX && window.XLSX.version) ? String(window.XLSX.version) : ""),
+        loadScriptSequential(JSZIP_CDNS, () => typeof window.JSZip !== "undefined", () => (window.JSZip && window.JSZip.version) ? String(window.JSZip.version) : "")
+      ]).then(([xlsxInfo, jszipInfo]) => {
+        window.__libInfo = { xlsx: xlsxInfo, jszip: jszipInfo };
+        return {
+          xlsxOk: xlsxInfo.ok,
+          jszipOk: jszipInfo.ok,
+          xlsxInfo,
+          jszipInfo
+        };
+      });
     })();
   </script>
 
@@ -899,6 +924,90 @@
     .modal-check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); margin-bottom: 16px; cursor: pointer; }
     .modal-check input { width: 16px; height: 16px; accent-color: var(--primary); cursor: pointer; }
     .modal-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+
+    .settings-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .storage-alert {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      border-radius: var(--radius);
+      border: 1px solid var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      font-size: 12.5px;
+      white-space: pre-line;
+    }
+    .storage-alert-close {
+      border: none;
+      background: transparent;
+      color: inherit;
+      font-size: 17px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 4px;
+      opacity: 0.75;
+    }
+    .storage-alert-close:hover { opacity: 1; }
+
+    .ref-dup-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border: 1px solid var(--warn-border);
+      white-space: nowrap;
+      cursor: help;
+    }
+
+    .ref-meta-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .modal-box.wide {
+      max-width: 820px;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .test-results-wrap {
+      overflow-y: auto;
+      max-height: 55vh;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-top: 8px;
+    }
+
+    .test-summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+    }
+    .test-summary-bar.ok { background: var(--accent-soft); border-color: var(--accent-border); color: #166534; }
+    body.dark .test-summary-bar.ok { color: #86efac; }
+    .test-summary-bar.fail { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
   </style>
 </head>
 <body>
@@ -952,6 +1061,30 @@
       </p>
       <div class="modal-actions">
         <button type="button" class="btn btn-primary" id="btnCloseNoDiff">Понятно</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно результатов автотестов бизнес-правил -->
+  <div class="modal-backdrop hidden" id="selfTestModal" style="z-index: 10001;">
+    <div class="modal-box wide" role="dialog" aria-modal="true" aria-labelledby="selfTestTitle">
+      <h2 id="selfTestTitle">Автотесты бизнес-правил</h2>
+      <div id="selfTestSummary" class="test-summary-bar">Запуск…</div>
+      <div class="test-results-wrap">
+        <table class="data-table report-table">
+          <thead>
+            <tr>
+              <th style="width:82px;">Статус</th>
+              <th style="width:210px;">Группа / правило</th>
+              <th>Проверка / детали</th>
+            </tr>
+          </thead>
+          <tbody id="selfTestBody"></tbody>
+        </table>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-outline" id="btnRerunSelfTests">Повторить тесты</button>
+        <button type="button" class="btn btn-primary" id="btnCloseSelfTests">Закрыть</button>
       </div>
     </div>
   </div>
@@ -1015,9 +1148,14 @@
             Обновлять листы <code>СО</code> в шаблоне
           </label>
         </div>
-        <button type="button" class="btn-cache-clear" id="btnClearCache" title="Удалить сохранённые на 7 дней справочники из кэша браузера">
-          Очистить кэш справочников (7 дн.)
-        </button>
+        <div class="settings-actions">
+          <button type="button" class="btn-cache-clear" id="btnRunSelfTests" title="Запустить встроенную проверку правил расчёта Кпер., дат ФСБЦ, дублей МДМ и сравнения строк">
+            Тесты правил
+          </button>
+          <button type="button" class="btn-cache-clear" id="btnClearCache" title="Удалить сохранённые на 7 дней справочники из кэша браузера">
+            Очистить кэш справочников (7 дн.)
+          </button>
+        </div>
       </div>
       <div class="settings-row">
         <div class="settings-group">
@@ -1043,6 +1181,12 @@
         </div>
       </div>
     </section>
+
+    <!-- Предупреждения хранилища IndexedDB -->
+    <div id="storageAlertBanner" class="storage-alert hidden" role="alert">
+      <span id="storageAlertText"></span>
+      <button type="button" id="btnCloseStorageAlert" class="storage-alert-close" title="Скрыть">×</button>
+    </div>
 
     <!-- Единое окно загрузки для справочников, шаблонов и готовых спецификаций -->
     <section id="dropzone" class="upload-window">
@@ -1152,6 +1296,7 @@
           <button type="button" class="filter-pill active" data-filter="all">Все позиции</button>
           <button type="button" class="filter-pill" data-filter="changed">Изменённые</button>
           <button type="button" class="filter-pill" data-filter="expired">Истёк срок ФСБЦ</button>
+          <button type="button" class="filter-pill" data-filter="date_issues">Даты / конфликты</button>
           <button type="button" class="filter-pill" data-filter="no_mtrio">Нет в МТРиО</button>
           <button type="button" class="filter-pill" data-filter="no_fgis">Нет в ФСБЦ</button>
         </div>
@@ -1216,7 +1361,7 @@
       DB_VERSION: 1,
       STORE_DICTS: "dictionaries",
       STORE_HISTORY: "history",
-      CACHE_SCHEMA_VERSION: 3,
+      CACHE_SCHEMA_VERSION: 4,
       CACHE_TTL_MS: 7 * 24 * 60 * 60 * 1000,
       MAX_HISTORY_RECORDS: 50,
       SETTINGS_STORAGE_KEY: "unified_mtr_spec_settings_v1",
@@ -1306,10 +1451,28 @@
      * МОДУЛЬ 2: ОБЩЕЕ ХРАНИЛИЩЕ (IndexedDB + localStorage)
      * ========================================================================= */
     const StorageModule = {
+      onError: null,
+      lastError: null,
+
+      reportError(opLabel, err) {
+        const msg = (err && err.message) ? err.message : String(err || "неизвестная ошибка");
+        const text = `Ошибка хранилища браузера (${opLabel}): ${msg}. Работа в текущей сессии продолжается, но данные могли не сохраниться.`;
+        this.lastError = text;
+        console.warn("[StorageModule]", opLabel, err);
+        if (typeof this.onError === "function") {
+          try { this.onError(text); } catch (_) { /* ignore */ }
+        }
+      },
+
       openDB() {
         return new Promise((resolve, reject) => {
-          if (!window.indexedDB) return reject(new Error("IndexedDB не поддерживается"));
-          const req = indexedDB.open(CONFIG.DB_NAME, CONFIG.DB_VERSION);
+          if (!window.indexedDB) return reject(new Error("IndexedDB не поддерживается или отключён"));
+          let req;
+          try {
+            req = indexedDB.open(CONFIG.DB_NAME, CONFIG.DB_VERSION);
+          } catch (syncErr) {
+            return reject(syncErr);
+          }
           req.onupgradeneeded = (e) => {
             const db = e.target.result;
             if (!db.objectStoreNames.contains(CONFIG.STORE_DICTS)) {
@@ -1319,150 +1482,155 @@
               db.createObjectStore(CONFIG.STORE_HISTORY, { keyPath: "id" });
             }
           };
+          req.onblocked = () => reject(new Error("База данных заблокирована другой вкладкой браузера"));
           req.onsuccess = () => resolve(req.result);
-          req.onerror = () => reject(req.error);
+          req.onerror = () => reject(req.error || new Error("Не удалось открыть IndexedDB"));
         });
       },
 
-      async saveDict(key, payload) {
-        try {
-          const db = await this.openDB();
-          const now = Date.now();
-          const record = {
-            key,
-            schemaVersion: CONFIG.CACHE_SCHEMA_VERSION,
-            savedAt: now,
-            expiresAt: now + CONFIG.CACHE_TTL_MS,
-            ...payload
+      runTx(db, storeName, mode, runner) {
+        return new Promise((resolve, reject) => {
+          let tx;
+          let reqResult;
+          let settled = false;
+          const fail = (err) => {
+            if (!settled) {
+              settled = true;
+              reject(err || new Error("Транзакция IndexedDB прервана"));
+            }
           };
-          await new Promise((resolve, reject) => {
-            const tx = db.transaction(CONFIG.STORE_DICTS, "readwrite");
-            tx.objectStore(CONFIG.STORE_DICTS).put(record);
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-          });
-          db.close();
-          return record;
+          try {
+            tx = db.transaction(storeName, mode);
+            const store = tx.objectStore(storeName);
+            const req = runner(store, tx);
+            if (req && typeof req === "object" && "onsuccess" in req) {
+              req.onsuccess = () => { reqResult = req.result; };
+              req.onerror = () => fail(req.error || tx.error);
+            }
+          } catch (err) {
+            return fail(err);
+          }
+          tx.oncomplete = () => {
+            if (!settled) {
+              settled = true;
+              resolve(reqResult);
+            }
+          };
+          tx.onerror = () => fail(tx.error);
+          tx.onabort = () => fail(tx.error || new Error("Транзакция отменена (возможно, превышена квота)"));
+        });
+      },
+
+      async withDB(opLabel, taskFn) {
+        let db = null;
+        try {
+          db = await this.openDB();
+          return await taskFn(db);
         } catch (e) {
-          console.warn("Dict cache write skipped:", e);
+          this.reportError(opLabel, e);
+          throw e;
+        } finally {
+          if (db) {
+            try { db.close(); } catch (_) { /* ignore */ }
+          }
+        }
+      },
+
+      async saveDict(key, payload) {
+        const now = Date.now();
+        const record = {
+          key,
+          schemaVersion: CONFIG.CACHE_SCHEMA_VERSION,
+          savedAt: now,
+          expiresAt: now + CONFIG.CACHE_TTL_MS,
+          ...payload
+        };
+        try {
+          await this.withDB(`сохранение кэша «${key}»`, (db) =>
+            this.runTx(db, CONFIG.STORE_DICTS, "readwrite", (store) => store.put(record))
+          );
+          return record;
+        } catch (_) {
           return null;
         }
       },
 
       async loadDict(key) {
         try {
-          const db = await this.openDB();
-          const record = await new Promise((resolve, reject) => {
-            const tx = db.transaction(CONFIG.STORE_DICTS, "readonly");
-            const req = tx.objectStore(CONFIG.STORE_DICTS).get(key);
-            req.onsuccess = () => resolve(req.result || null);
-            req.onerror = () => reject(req.error);
+          return await this.withDB(`чтение кэша «${key}»`, async (db) => {
+            const record = await this.runTx(db, CONFIG.STORE_DICTS, "readonly", (store) => store.get(key));
+            if (!record) return null;
+            if (record.schemaVersion !== CONFIG.CACHE_SCHEMA_VERSION || Date.now() > record.expiresAt) {
+              try {
+                await this.runTx(db, CONFIG.STORE_DICTS, "readwrite", (store) => store.delete(key));
+              } catch (delErr) {
+                this.reportError(`удаление устаревшего кэша «${key}»`, delErr);
+              }
+              return null;
+            }
+            return record;
           });
-          if (!record) {
-            db.close();
-            return null;
-          }
-          if (record.schemaVersion !== CONFIG.CACHE_SCHEMA_VERSION || Date.now() > record.expiresAt) {
-            await new Promise((resolve) => {
-              const tx = db.transaction(CONFIG.STORE_DICTS, "readwrite");
-              tx.objectStore(CONFIG.STORE_DICTS).delete(key);
-              tx.oncomplete = () => resolve();
-            });
-            db.close();
-            return null;
-          }
-          db.close();
-          return record;
-        } catch (e) {
-          console.warn("Dict cache read skipped:", e);
+        } catch (_) {
           return null;
         }
       },
 
       async clearDicts() {
         try {
-          const db = await this.openDB();
-          await new Promise((resolve) => {
-            const tx = db.transaction(CONFIG.STORE_DICTS, "readwrite");
-            tx.objectStore(CONFIG.STORE_DICTS).clear();
-            tx.oncomplete = () => resolve();
-          });
-          db.close();
-        } catch (e) {
-          console.warn("Dict clear error:", e);
+          await this.withDB("очистка кэша справочников", (db) =>
+            this.runTx(db, CONFIG.STORE_DICTS, "readwrite", (store) => store.clear())
+          );
+          return true;
+        } catch (_) {
+          return false;
         }
       },
 
       async addHistory(entry) {
+        const record = {
+          id: Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+          timestamp: Date.now(),
+          ...entry
+        };
         try {
-          const db = await this.openDB();
-          const record = {
-            id: Date.now() + "_" + Math.random().toString(36).slice(2, 7),
-            timestamp: Date.now(),
-            ...entry
-          };
-          await new Promise((resolve, reject) => {
-            const tx = db.transaction(CONFIG.STORE_HISTORY, "readwrite");
-            tx.objectStore(CONFIG.STORE_HISTORY).put(record);
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
+          await this.withDB("запись истории", async (db) => {
+            await this.runTx(db, CONFIG.STORE_HISTORY, "readwrite", (store) => store.put(record));
+            const items = await this.runTx(db, CONFIG.STORE_HISTORY, "readonly", (store) => store.getAll());
+            const sorted = (items || []).sort((a, b) => b.timestamp - a.timestamp);
+            if (sorted.length > CONFIG.MAX_HISTORY_RECORDS) {
+              const toDelete = sorted.slice(CONFIG.MAX_HISTORY_RECORDS);
+              await this.runTx(db, CONFIG.STORE_HISTORY, "readwrite", (store) => {
+                toDelete.forEach(item => store.delete(item.id));
+              });
+            }
           });
-          db.close();
-          await this.trimHistory();
           return await this.loadHistory();
-        } catch (e) {
-          console.warn("History write skipped:", e);
+        } catch (_) {
           return state.historyItems;
         }
       },
 
       async loadHistory() {
         try {
-          const db = await this.openDB();
-          const items = await new Promise((resolve, reject) => {
-            const tx = db.transaction(CONFIG.STORE_HISTORY, "readonly");
-            const req = tx.objectStore(CONFIG.STORE_HISTORY).getAll();
-            req.onsuccess = () => resolve(req.result || []);
-            req.onerror = () => reject(req.error);
-          });
-          db.close();
-          items.sort((a, b) => b.timestamp - a.timestamp);
-          return items;
-        } catch (e) {
-          console.warn("History read skipped:", e);
+          const items = await this.withDB("чтение истории", (db) =>
+            this.runTx(db, CONFIG.STORE_HISTORY, "readonly", (store) => store.getAll())
+          );
+          const sorted = Array.isArray(items) ? items.slice() : [];
+          sorted.sort((a, b) => b.timestamp - a.timestamp);
+          return sorted;
+        } catch (_) {
           return [];
-        }
-      },
-
-      async trimHistory() {
-        try {
-          const items = await this.loadHistory();
-          if (items.length <= CONFIG.MAX_HISTORY_RECORDS) return;
-          const toDelete = items.slice(CONFIG.MAX_HISTORY_RECORDS);
-          const db = await this.openDB();
-          await new Promise((resolve) => {
-            const tx = db.transaction(CONFIG.STORE_HISTORY, "readwrite");
-            const store = tx.objectStore(CONFIG.STORE_HISTORY);
-            toDelete.forEach(item => store.delete(item.id));
-            tx.oncomplete = () => resolve();
-          });
-          db.close();
-        } catch (e) {
-          console.warn("History trim skipped:", e);
         }
       },
 
       async clearHistory() {
         try {
-          const db = await this.openDB();
-          await new Promise((resolve) => {
-            const tx = db.transaction(CONFIG.STORE_HISTORY, "readwrite");
-            tx.objectStore(CONFIG.STORE_HISTORY).clear();
-            tx.oncomplete = () => resolve();
-          });
-          db.close();
-        } catch (e) {
-          console.warn("History clear error:", e);
+          await this.withDB("очистка истории", (db) =>
+            this.runTx(db, CONFIG.STORE_HISTORY, "readwrite", (store) => store.clear())
+          );
+          return true;
+        } catch (_) {
+          return false;
         }
       },
 
@@ -1470,7 +1638,7 @@
         try {
           localStorage.setItem(CONFIG.SETTINGS_STORAGE_KEY, JSON.stringify(settings));
         } catch (e) {
-          console.warn("Settings save skipped:", e);
+          this.reportError("сохранение настроек (localStorage)", e);
         }
       },
 
@@ -1560,23 +1728,98 @@
         return Boolean(cell && typeof cell.f === "string" && cell.f.trim() !== "");
       },
 
-      parseExcelDateUTC(val) {
-        if (val === null || val === undefined || val === "") return null;
-        if (val instanceof Date && !isNaN(val.getTime())) {
-          return Date.UTC(val.getFullYear(), val.getMonth(), val.getDate());
+      validateCalendarUTC(y, m, d) {
+        if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null;
+        if (y < 1900 || y > 9999 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+        const ms = Date.UTC(y, m - 1, d);
+        const dt = new Date(ms);
+        if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) {
+          return null;
         }
-        if (typeof val === "number" && Number.isFinite(val)) {
-          const parsed = XLSX.SSF.parse_date_code(val);
-          if (parsed && parsed.y && parsed.m && parsed.d) {
-            return Date.UTC(parsed.y, parsed.m - 1, parsed.d);
+        return ms;
+      },
+
+      parseExcelDateInfo(val) {
+        if (val === null || val === undefined) {
+          return { status: "empty", ms: null, raw: "" };
+        }
+        if (val instanceof Date) {
+          if (isNaN(val.getTime())) {
+            return { status: "invalid", ms: null, raw: String(val) };
           }
+          const ms = this.validateCalendarUTC(val.getFullYear(), val.getMonth() + 1, val.getDate());
+          if (ms === null) return { status: "invalid", ms: null, raw: val.toISOString() };
+          return { status: "ok", ms, raw: this.formatDateRu(ms) };
         }
-        const s = String(val).trim();
-        let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-        if (m) return Date.UTC(+m[1], +m[2] - 1, +m[3]);
-        m = s.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
-        if (m) return Date.UTC(+m[3], +m[2] - 1, +m[1]);
-        return null;
+        if (typeof val === "number") {
+          if (!Number.isFinite(val) || val <= 0 || val >= 2958466) {
+            return { status: "invalid", ms: null, raw: String(val) };
+          }
+          if (typeof XLSX !== "undefined" && XLSX.SSF && typeof XLSX.SSF.parse_date_code === "function") {
+            const parsed = XLSX.SSF.parse_date_code(val);
+            if (parsed && parsed.y && parsed.m && parsed.d) {
+              const ms = this.validateCalendarUTC(parsed.y, parsed.m, parsed.d);
+              if (ms !== null) return { status: "ok", ms, raw: this.formatDateRu(ms) };
+            }
+          }
+          return { status: "invalid", ms: null, raw: String(val) };
+        }
+        const s = String(val).replace(/[\u00A0]+/g, " ").trim();
+        if (s === "" || s === "-" || s === "–" || s === "—") {
+          return { status: "empty", ms: null, raw: "" };
+        }
+        let m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s].*)?$/);
+        if (m) {
+          const ms = this.validateCalendarUTC(+m[1], +m[2], +m[3]);
+          return ms !== null ? { status: "ok", ms, raw: s } : { status: "invalid", ms: null, raw: s };
+        }
+        m = s.match(/^(\d{2})\.(\d{2})\.(\d{4})(?:\s.*)?$/);
+        if (m) {
+          const ms = this.validateCalendarUTC(+m[3], +m[2], +m[1]);
+          return ms !== null ? { status: "ok", ms, raw: s } : { status: "invalid", ms: null, raw: s };
+        }
+        return { status: "invalid", ms: null, raw: s };
+      },
+
+      parseExcelDateUTC(val) {
+        return this.parseExcelDateInfo(val).ms;
+      },
+
+      formatDateRu(ms) {
+        if (typeof ms !== "number" || !Number.isFinite(ms)) return "—";
+        const d = new Date(ms);
+        const dd = String(d.getUTCDate()).padStart(2, "0");
+        const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
+        const yy = d.getUTCFullYear();
+        return `${dd}.${mm}.${yy}`;
+      },
+
+      normCompareEmpty(val) {
+        if (val === null || val === undefined) return "";
+        const s = String(val).replace(/[\s\u00A0]+/g, " ").trim();
+        if (s === "" || s === "-" || s === "–" || s === "—") return "";
+        return s;
+      },
+
+      areSpecValuesEqual(kind, valA, valB) {
+        if (kind === "num") {
+          const na = this.parseNumber(valA);
+          const nb = this.parseNumber(valB);
+          if (!isNaN(na) && !isNaN(nb)) {
+            return Math.abs(na - nb) <= Math.max(1e-12, Math.max(Math.abs(na), Math.abs(nb)) * 1e-12);
+          }
+          return this.normCompareEmpty(valA).toLowerCase() === this.normCompareEmpty(valB).toLowerCase();
+        }
+        if (kind === "unit") {
+          const ua = this.normCompareEmpty(valA).toLowerCase()
+            .replace(/(\d)\s+([а-яa-zё]+)/gi, "$1$2")
+            .replace(/(\d)\s+(\d)/g, "$1$2");
+          const ub = this.normCompareEmpty(valB).toLowerCase()
+            .replace(/(\d)\s+([а-яa-zё]+)/gi, "$1$2")
+            .replace(/(\d)\s+(\d)/g, "$1$2");
+          return ua === ub;
+        }
+        return this.normCompareEmpty(valA).toLowerCase() === this.normCompareEmpty(valB).toLowerCase();
       },
 
       parseTargetDateUTC(dateStr) {
@@ -1819,133 +2062,372 @@
      * МОДУЛЬ 4: СПРАВОЧНИКИ (АВТОРАСПОЗНАВАНИЕ МТРиО И ФГИС/ФСБЦ)
      * ========================================================================= */
     const DictionaryModule = {
-      tryDetectAndParse(wb, fileName) {
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        if (!ws) return null;
-        Utils.fixSheetRange(ws);
-        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+      MAX_HEADER_SCAN_ROWS: 50,
 
-        // 1. Проверка на справочник соответствий ФГИС/ФСБЦ
+      tryDetectFgisOnSheet(rows, fileName, sheetName) {
+        const scanLimit = Math.min(this.MAX_HEADER_SCAN_ROWS, rows.length);
         let subHeaderIdx = -1;
         let idxMdmCode = -1, idxFgisCode = -1, idxFgisName = -1, idxFgisUnit = -1, idxCoef = -1, idxStart = -1, idxEnd = -1;
 
-        for (let i = 0; i < Math.min(15, rows.length); i++) {
+        for (let i = 0; i < scanLimit; i++) {
           const r = (rows[i] || []).map(v => String(v || "").replace(/\s+/g, " ").trim());
           const fgisCol = r.findIndex(x => /фгис/i.test(x) && /код/i.test(x));
-          if (fgisCol !== -1) {
-            // Исключаем спецификации, в которых есть колонка "Количество"
-            if (r.some(x => /^количество$/i.test(x) || /^кол-во$/i.test(x))) continue;
+          if (fgisCol === -1) continue;
+          if (r.some(x => /^количество$/i.test(x) || /^кол-во$/i.test(x))) continue;
 
+          const candMdm  = r.findIndex((x, c) => c < fgisCol && /^код(\s*мдм)?$/i.test(x));
+          const candName = r.findIndex((x, c) => c > fgisCol && /наимен/i.test(x));
+          const candUnit = r.findIndex((x, c) => c > fgisCol && /^ед/i.test(x));
+          const topR = i > 0 ? (rows[i - 1] || []).map(v => String(v || "").replace(/\s+/g, " ").trim()) : [];
+          let candCoef  = topR.findIndex(x => /коэф/i.test(x));
+          let candStart = topR.findIndex(x => /начал/i.test(x));
+          let candEnd   = topR.findIndex(x => /оконч/i.test(x));
+          if (candCoef === -1)  candCoef  = r.findIndex(x => /коэф/i.test(x));
+          if (candStart === -1) candStart = r.findIndex(x => /начал/i.test(x));
+          if (candEnd === -1)   candEnd   = r.findIndex(x => /оконч/i.test(x));
+
+          if (candMdm !== -1 && candName !== -1 && candUnit !== -1 && candCoef !== -1) {
             subHeaderIdx = i;
             idxFgisCode = fgisCol;
-            idxMdmCode = r.findIndex((x, c) => c < fgisCol && /^код(\s*мдм)?$/i.test(x));
-            idxFgisName = r.findIndex((x, c) => c > fgisCol && /наимен/i.test(x));
-            idxFgisUnit = r.findIndex((x, c) => c > fgisCol && /^ед/i.test(x));
-
-            const topR = i > 0 ? (rows[i - 1] || []).map(v => String(v || "").replace(/\s+/g, " ").trim()) : [];
-            idxCoef  = topR.findIndex(x => /коэф/i.test(x));
-            idxStart = topR.findIndex(x => /начал/i.test(x));
-            idxEnd   = topR.findIndex(x => /оконч/i.test(x));
-            if (idxCoef === -1)  idxCoef  = r.findIndex(x => /коэф/i.test(x));
-            if (idxStart === -1) idxStart = r.findIndex(x => /начал/i.test(x));
-            if (idxEnd === -1)   idxEnd   = r.findIndex(x => /оконч/i.test(x));
+            idxMdmCode = candMdm;
+            idxFgisName = candName;
+            idxFgisUnit = candUnit;
+            idxCoef = candCoef;
+            idxStart = candStart;
+            idxEnd = candEnd;
             break;
           }
         }
 
-        if (subHeaderIdx !== -1 && idxMdmCode !== -1 && idxFgisCode !== -1 && idxFgisName !== -1 && idxFgisUnit !== -1 && idxCoef !== -1) {
-          const parsed = [];
-          for (let i = subHeaderIdx + 1; i < rows.length; i++) {
-            const r = rows[i];
-            if (!r) continue;
-            const cid = Utils.normCode(r[idxMdmCode]);
-            if (!cid) continue;
-            const fgisCode = String(r[idxFgisCode] || "").trim();
-            if (!fgisCode) continue;
-            parsed.push({
-              origIdx: i,
-              codeInt: cid,
-              fgisCode,
-              fgisName: String(r[idxFgisName] || "").trim(),
-              fgisUnit: String(r[idxFgisUnit] || "").trim(),
-              coef: Utils.normCoef(r[idxCoef]),
-              startMs: idxStart >= 0 ? Utils.parseExcelDateUTC(r[idxStart]) : null,
-              endMs: idxEnd >= 0 ? Utils.parseExcelDateUTC(r[idxEnd]) : null
-            });
+        if (subHeaderIdx === -1) return null;
+
+        const parsed = [];
+        let invalidDateRows = 0;
+        let invertedDateRows = 0;
+        const dateIssueSamples = [];
+
+        for (let i = subHeaderIdx + 1; i < rows.length; i++) {
+          const r = rows[i];
+          if (!r) continue;
+          const cid = Utils.normCode(r[idxMdmCode]);
+          if (!cid) continue;
+          const fgisCode = String(r[idxFgisCode] || "").trim();
+          if (!fgisCode) continue;
+
+          const startInfo = idxStart >= 0 ? Utils.parseExcelDateInfo(r[idxStart]) : { status: "empty", ms: null, raw: "" };
+          const endInfo   = idxEnd >= 0 ? Utils.parseExcelDateInfo(r[idxEnd]) : { status: "empty", ms: null, raw: "" };
+          const isInverted = startInfo.status === "ok" && endInfo.status === "ok" && startInfo.ms > endInfo.ms;
+
+          if (startInfo.status === "invalid" || endInfo.status === "invalid") {
+            invalidDateRows++;
+            if (dateIssueSamples.length < 15) {
+              const badParts = [];
+              if (startInfo.status === "invalid") badParts.push(`нач. «${startInfo.raw}»`);
+              if (endInfo.status === "invalid") badParts.push(`оконч. «${endInfo.raw}»`);
+              dateIssueSamples.push(`код ${cid} (стр. ${i + 1}): некорректная дата ${badParts.join(", ")}`);
+            }
+          } else if (isInverted) {
+            invertedDateRows++;
+            if (dateIssueSamples.length < 15) {
+              dateIssueSamples.push(`код ${cid} (стр. ${i + 1}): дата начала ${Utils.formatDateRu(startInfo.ms)} позже окончания ${Utils.formatDateRu(endInfo.ms)}`);
+            }
           }
-          if (parsed.length > 0) {
-            return { type: "fgis", fileName, rows: parsed };
+
+          parsed.push({
+            origIdx: i,
+            rowNum: i + 1,
+            codeInt: cid,
+            fgisCode,
+            fgisName: String(r[idxFgisName] || "").trim(),
+            fgisUnit: String(r[idxFgisUnit] || "").trim(),
+            coef: Utils.normCoef(r[idxCoef]),
+            startMs: startInfo.ms,
+            endMs: endInfo.ms,
+            startStatus: startInfo.status,
+            endStatus: endInfo.status,
+            startRaw: startInfo.raw,
+            endRaw: endInfo.raw,
+            dateInverted: isInverted
+          });
+        }
+
+        if (parsed.length === 0) return null;
+        return {
+          type: "fgis",
+          fileName,
+          sheetName,
+          rows: parsed,
+          dateIssues: {
+            invalidCount: invalidDateRows,
+            invertedCount: invertedDateRows,
+            samples: dateIssueSamples
+          }
+        };
+      },
+
+      tryDetectMtrioOnSheet(rows, fileName, sheetName) {
+        const scanLimit = Math.min(this.MAX_HEADER_SCAN_ROWS, rows.length);
+        let headerIdx = -1;
+        let idxCode = -1, idxName = -1, idxUnit = -1;
+
+        for (let i = 0; i < scanLimit; i++) {
+          const r = (rows[i] || []).map(v => String(v || "").replace(/\s+/g, " ").trim());
+          if (r.some(x => /^количество$/i.test(x) || /^кол-во$/i.test(x))) continue;
+          const cCode = r.findIndex(x => /^код(\s*мдм)?$/i.test(x));
+          const cName = r.findIndex(x => /^наименование$/i.test(x));
+          if (cCode !== -1 && cName !== -1) {
+            headerIdx = i;
+            idxCode = cCode;
+            idxName = cName;
+            idxUnit = r.findIndex(x => /^ед/i.test(x));
+            break;
           }
         }
 
-        // 2. Проверка на справочник МТРиО (без колонки Количество и без листов СО)
+        if (headerIdx === -1) return null;
+
+        const map = new Map();
+        const rowTracker = new Map();
+        let dupCount = 0;
+        let exactDupCount = 0;
+        let conflictDupCount = 0;
+        const conflictSamples = [];
+        const exactSamples = [];
+
+        for (let i = headerIdx + 1; i < rows.length; i++) {
+          const r = rows[i];
+          if (!r) continue;
+          const cid = Utils.normCode(r[idxCode]);
+          if (!cid) continue;
+          const name = String(r[idxName] || "").trim();
+          const unit = idxUnit >= 0 ? String(r[idxUnit] || "").trim() : "";
+          const rowNum = i + 1;
+
+          if (rowTracker.has(cid)) {
+            dupCount++;
+            const prev = rowTracker.get(cid);
+            const sameName = Utils.areSpecValuesEqual("text", prev.name, name);
+            const sameUnit = Utils.areSpecValuesEqual("unit", prev.unit, unit);
+            if (sameName && sameUnit) {
+              exactDupCount++;
+              if (exactSamples.length < 15) {
+                exactSamples.push(`код ${cid} (стр. ${prev.lastRow} и ${rowNum})`);
+              }
+            } else {
+              conflictDupCount++;
+              if (conflictSamples.length < 30) {
+                conflictSamples.push(
+                  `код ${cid} (стр. ${prev.lastRow} → ${rowNum}): ` +
+                  `«${prev.name || "пусто"}» [${prev.unit || "—"}] → «${name || "пусто"}» [${unit || "—"}]`
+                );
+              }
+            }
+            prev.name = name;
+            prev.unit = unit;
+            prev.lastRow = rowNum;
+          } else {
+            rowTracker.set(cid, { name, unit, firstRow: rowNum, lastRow: rowNum });
+          }
+
+          // При дубле рабочей остаётся последняя строка (как согласовано)
+          map.set(cid, { name, unit });
+        }
+
+        if (map.size === 0) return null;
+        return {
+          type: "mtrio",
+          fileName,
+          sheetName,
+          map,
+          dupInfo: {
+            dupCount,
+            exactDupCount,
+            conflictDupCount,
+            conflictSamples,
+            exactSamples
+          }
+        };
+      },
+
+      tryDetectAndParse(wb, fileName) {
+        if (!wb || !Array.isArray(wb.SheetNames) || wb.SheetNames.length === 0) return null;
+
         const hasSoSheets = wb.SheetNames.some(s =>
           CONFIG.TARGET_SO_SHEETS.some(t => t.toLowerCase() === Utils.normText(s).toLowerCase())
         );
-        if (!hasSoSheets) {
-          let headerIdx = -1;
-          let idxCode = -1, idxName = -1, idxUnit = -1;
-          for (let i = 0; i < Math.min(15, rows.length); i++) {
-            const r = (rows[i] || []).map(v => String(v || "").replace(/\s+/g, " ").trim());
-            if (r.some(x => /^количество$/i.test(x) || /^кол-во$/i.test(x))) continue;
-            const cCode = r.findIndex(x => /^код$/i.test(x));
-            const cName = r.findIndex(x => /^наименование$/i.test(x));
-            if (cCode !== -1 && cName !== -1) {
-              headerIdx = i;
-              idxCode = cCode;
-              idxName = cName;
-              idxUnit = r.findIndex(x => /^ед/i.test(x));
-              break;
-            }
-          }
 
-          if (headerIdx !== -1) {
-            const map = new Map();
-            for (let i = headerIdx + 1; i < rows.length; i++) {
-              const r = rows[i];
-              if (!r) continue;
-              const cid = Utils.normCode(r[idxCode]);
-              if (!cid) continue;
-              const name = String(r[idxName] || "").trim();
-              const unit = idxUnit >= 0 ? String(r[idxUnit] || "").trim() : "";
-              map.set(cid, { name, unit });
-            }
-            if (map.size > 0) {
-              return { type: "mtrio", fileName, map };
-            }
+        const cachedRowsBySheet = [];
+        for (const sheetName of wb.SheetNames) {
+          const ws = wb.Sheets[sheetName];
+          if (!ws) continue;
+          Utils.fixSheetRange(ws);
+          const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+          if (!rows.length) continue;
+
+          // 1. Сначала ищем ФГИС/ФСБЦ на каждом листе книги (до 50 строк заголовка)
+          const fgis = this.tryDetectFgisOnSheet(rows, fileName, sheetName);
+          if (fgis) return fgis;
+          cachedRowsBySheet.push({ sheetName, rows });
+        }
+
+        // 2. Затем ищем МТРиО на всех листах книги (если в книге нет листов СО)
+        if (!hasSoSheets) {
+          for (const entry of cachedRowsBySheet) {
+            const mtrio = this.tryDetectMtrioOnSheet(entry.rows, fileName, entry.sheetName);
+            if (mtrio) return mtrio;
           }
         }
 
         return null;
       },
 
+      formatFgisRowPeriod(row) {
+        const s = row.startStatus === "ok"
+          ? Utils.formatDateRu(row.startMs)
+          : (row.startStatus === "invalid" ? `ошибка(${row.startRaw || "?"})` : "∞");
+        const e = row.endStatus === "ok"
+          ? Utils.formatDateRu(row.endMs)
+          : (row.endStatus === "invalid" ? `ошибка(${row.endRaw || "?"})` : "∞");
+        return `${s} – ${e}`;
+      },
+
       buildActiveFgisLookup(fgisRows, targetMs) {
-        const activeMap = new Map();
-        const allCodes = new Set();
-
+        const byCode = new Map();
         for (const row of fgisRows) {
-          allCodes.add(row.codeInt);
-          const startOk = row.startMs === null || row.startMs <= targetMs;
-          const endOk   = row.endMs === null || row.endMs >= targetMs;
-          if (!startOk || !endOk) continue;
+          if (!byCode.has(row.codeInt)) byCode.set(row.codeInt, []);
+          byCode.get(row.codeInt).push(row);
+        }
 
-          const prev = activeMap.get(row.codeInt);
-          if (!prev) {
-            activeMap.set(row.codeInt, row);
-          } else {
-            const prevStart = prev.startMs ?? -Infinity;
-            const currStart = row.startMs ?? -Infinity;
-            if (currStart > prevStart || (currStart === prevStart && row.origIdx > prev.origIdx)) {
-              activeMap.set(row.codeInt, row);
+        const activeMap = new Map();
+        const expiredCodes = new Set();
+        const futureCodes = new Set();
+        const invalidDateCodes = new Set();
+        const conflictCodes = new Set();
+        const fgisStatusByCode = new Map();
+
+        for (const [cid, rows] of byCode.entries()) {
+          const activeRows = [];
+          const expiredRows = [];
+          const futureRows = [];
+          const invalidRows = [];
+
+          for (const row of rows) {
+            const startStatus = row.startStatus ?? (typeof row.startMs === "number" && Number.isFinite(row.startMs) ? "ok" : (row.startMs === null || row.startMs === undefined ? "empty" : "invalid"));
+            const endStatus   = row.endStatus   ?? (typeof row.endMs === "number" && Number.isFinite(row.endMs) ? "ok" : (row.endMs === null || row.endMs === undefined ? "empty" : "invalid"));
+            const inverted    = Boolean(row.dateInverted || (startStatus === "ok" && endStatus === "ok" && row.startMs > row.endMs));
+
+            if (startStatus === "invalid" || endStatus === "invalid" || inverted) {
+              invalidRows.push({ ...row, startStatus, endStatus, inverted });
+              continue;
             }
+
+            const startOk = startStatus === "empty" || row.startMs <= targetMs;
+            const endOk   = endStatus === "empty" || row.endMs >= targetMs;
+            if (startOk && endOk) {
+              activeRows.push({ ...row, startStatus, endStatus });
+            } else if (endStatus === "ok" && row.endMs < targetMs) {
+              expiredRows.push({ ...row, startStatus, endStatus });
+            } else if (startStatus === "ok" && row.startMs > targetMs) {
+              futureRows.push({ ...row, startStatus, endStatus });
+            } else {
+              invalidRows.push({ ...row, startStatus, endStatus, inverted: false });
+            }
+          }
+
+          if (activeRows.length > 0) {
+            // Выбор наиболее свежей действующей записи (по startMs, при равенстве — последняя строка)
+            let chosen = activeRows[0];
+            for (let i = 1; i < activeRows.length; i++) {
+              const cand = activeRows[i];
+              const prevStart = chosen.startStatus === "ok" ? chosen.startMs : -Infinity;
+              const currStart = cand.startStatus === "ok" ? cand.startMs : -Infinity;
+              if (currStart > prevStart || (currStart === prevStart && cand.origIdx > chosen.origIdx)) {
+                chosen = cand;
+              }
+            }
+            activeMap.set(cid, chosen);
+
+            const hasConflict = activeRows.length > 1;
+            if (hasConflict) conflictCodes.add(cid);
+            const conflictNote = hasConflict
+              ? `Конкурирующих действующих записей: ${activeRows.length} (${activeRows.map(r => `${r.fgisCode} [${this.formatFgisRowPeriod(r)}]`).join("; ")})`
+              : "";
+            const extraInvalidNote = invalidRows.length > 0
+              ? `Пропущено записей с некорректными датами: ${invalidRows.length}`
+              : "";
+            const note = [conflictNote, extraInvalidNote].filter(Boolean).join(" | ");
+
+            fgisStatusByCode.set(cid, {
+              status: "active",
+              row: chosen,
+              activeCount: activeRows.length,
+              hasConflict,
+              invalidCount: invalidRows.length,
+              nextStartMs: null,
+              lastEndMs: null,
+              note
+            });
+          } else if (invalidRows.length > 0) {
+            invalidDateCodes.add(cid);
+            const note = `Некорректные даты в ФСБЦ (${invalidRows.length} зап.): ${invalidRows.map(r => `${r.fgisCode} [${this.formatFgisRowPeriod(r)}]`).slice(0, 3).join("; ")}`;
+            fgisStatusByCode.set(cid, {
+              status: "invalid_date",
+              row: null,
+              activeCount: 0,
+              hasConflict: false,
+              invalidCount: invalidRows.length,
+              nextStartMs: null,
+              lastEndMs: null,
+              note
+            });
+          } else if (expiredRows.length > 0) {
+            expiredCodes.add(cid);
+            const lastEndMs = Math.max(...expiredRows.map(r => r.endMs));
+            const nextStartMs = futureRows.length > 0 ? Math.min(...futureRows.map(r => r.startMs)) : null;
+            const note = nextStartMs !== null
+              ? `Срок истёк ${Utils.formatDateRu(lastEndMs)}, следующая запись начнёт действовать ${Utils.formatDateRu(nextStartMs)}`
+              : `Срок истёк ${Utils.formatDateRu(lastEndMs)}`;
+            fgisStatusByCode.set(cid, {
+              status: "expired",
+              row: null,
+              activeCount: 0,
+              hasConflict: false,
+              invalidCount: 0,
+              nextStartMs,
+              lastEndMs,
+              note
+            });
+          } else if (futureRows.length > 0) {
+            futureCodes.add(cid);
+            const nextStartMs = Math.min(...futureRows.map(r => r.startMs));
+            fgisStatusByCode.set(cid, {
+              status: "future",
+              row: null,
+              activeCount: 0,
+              hasConflict: false,
+              invalidCount: 0,
+              nextStartMs,
+              lastEndMs: null,
+              note: `Запись начнёт действовать с ${Utils.formatDateRu(nextStartMs)}`
+            });
           }
         }
 
-        const expiredCodes = new Set();
-        for (const cid of allCodes) {
-          if (!activeMap.has(cid)) expiredCodes.add(cid);
-        }
-        return { activeMap, expiredCodes };
+        return {
+          activeMap,
+          expiredCodes,
+          futureCodes,
+          invalidDateCodes,
+          conflictCodes,
+          fgisStatusByCode,
+          statusCounts: {
+            active: activeMap.size,
+            expired: expiredCodes.size,
+            future: futureCodes.size,
+            invalidDate: invalidDateCodes.size,
+            conflicts: conflictCodes.size
+          }
+        };
       }
     };
 
@@ -2104,19 +2586,122 @@
         }
       },
 
+      async snapshotZipStructure(zip, parser) {
+        const partPaths = Object.keys(zip.files).filter(k => !zip.files[k].dir);
+        const pick = (rx) => partPaths.filter(p => rx.test(p)).sort();
+
+        const vbaFile = zip.file("xl/vbaProject.bin");
+        let vbaBytes = null;
+        if (vbaFile) {
+          const arr = await vbaFile.async("uint8array");
+          vbaBytes = arr.byteLength;
+        }
+
+        const wbXml = await zip.file("xl/workbook.xml").async("string");
+        const wbDoc = parser.parseFromString(wbXml, "application/xml");
+        const sheetNames = Array.from(wbDoc.getElementsByTagNameNS(CONFIG.NS_MAIN, "sheet"))
+          .map(el => el.getAttribute("name"));
+        const definedNamesCount = wbDoc.getElementsByTagNameNS(CONFIG.NS_MAIN, "definedName").length;
+
+        return {
+          vbaBytes,
+          sheetNames,
+          definedNamesCount,
+          tables: pick(/^xl\/tables\/.*\.xml$/i),
+          charts: pick(/^xl\/charts\/.*\.xml$/i),
+          drawings: pick(/^xl\/drawings\//i),
+          ctrlProps: pick(/^xl\/ctrlProps\//i),
+          activeX: pick(/^xl\/activeX\//i),
+          externalLinks: pick(/^xl\/externalLinks\//i)
+        };
+      },
+
+      async verifyPatchedZip(blob, origSnapshot, modifiedXmlPaths, parser) {
+        const issues = [];
+        let reZip;
+        try {
+          reZip = await JSZip.loadAsync(blob);
+        } catch (err) {
+          return { ok: false, issues: [`Итоговый архив Excel повреждён: ${err.message}`] };
+        }
+
+        const criticalXmls = new Set(["[Content_Types].xml", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", ...modifiedXmlPaths]);
+        for (const p of criticalXmls) {
+          const f = reZip.file(p);
+          if (!f) {
+            issues.push(`Отсутствует обязательный XML-файл: ${p}`);
+            continue;
+          }
+          const xmlText = await f.async("string");
+          const doc = parser.parseFromString(xmlText, "application/xml");
+          if (doc.getElementsByTagName("parsererror")[0]) {
+            issues.push(`Ошибка синтаксиса XML после патча в файле: ${p}`);
+          }
+        }
+
+        let afterSnapshot;
+        try {
+          afterSnapshot = await this.snapshotZipStructure(reZip, parser);
+        } catch (err) {
+          issues.push(`Не удалось проверить структуру итоговой книги: ${err.message}`);
+          return { ok: false, issues };
+        }
+
+        if (origSnapshot.vbaBytes !== null) {
+          if (afterSnapshot.vbaBytes === null) {
+            issues.push("Потерян проект макросов xl/vbaProject.bin!");
+          } else if (afterSnapshot.vbaBytes !== origSnapshot.vbaBytes) {
+            issues.push(`Изменился размер xl/vbaProject.bin (${origSnapshot.vbaBytes} → ${afterSnapshot.vbaBytes} байт).`);
+          }
+        }
+
+        if (JSON.stringify(origSnapshot.sheetNames) !== JSON.stringify(afterSnapshot.sheetNames)) {
+          issues.push(`Изменился список листов книги (${origSnapshot.sheetNames.join(", ")} → ${afterSnapshot.sheetNames.join(", ")}).`);
+        }
+
+        if (origSnapshot.definedNamesCount !== afterSnapshot.definedNamesCount) {
+          issues.push(`Изменилось число именованных диапазонов (${origSnapshot.definedNamesCount} → ${afterSnapshot.definedNamesCount}).`);
+        }
+
+        const groupLabels = [
+          ["tables", "умные таблицы"],
+          ["charts", "диаграммы"],
+          ["drawings", "графические объекты"],
+          ["ctrlProps", "элементы управления"],
+          ["activeX", "объекты ActiveX"],
+          ["externalLinks", "внешние связи"]
+        ];
+        for (const [key, label] of groupLabels) {
+          if (JSON.stringify(origSnapshot[key]) !== JSON.stringify(afterSnapshot[key])) {
+            issues.push(`Изменились ${label}: было ${origSnapshot[key].length}, стало ${afterSnapshot[key].length}.`);
+          }
+        }
+
+        return { ok: issues.length === 0, issues };
+      },
+
       async patchTemplateFile(fileObj, options) {
-        const { mtrioMap, activeMap, expiredCodes, toLower, doSoSheets } = options;
+        const {
+          mtrioMap,
+          activeMap,
+          expiredCodes,
+          fgisStatusByCode = new Map(),
+          toLower,
+          doSoSheets
+        } = options;
         const zip = await JSZip.loadAsync(fileObj.buffer);
         if (!zip.file("xl/workbook.xml")) {
           throw new Error(`Файл «${fileObj.name}» не является корректным архивом .xlsm/.xlsx`);
         }
+
+        const parser = new DOMParser();
+        const origSnapshot = await this.snapshotZipStructure(zip, parser);
 
         const wbSheetJs = XLSX.read(fileObj.buffer, { type: "array", nodim: true });
         for (const sName of wbSheetJs.SheetNames) {
           Utils.fixSheetRange(wbSheetJs.Sheets[sName]);
         }
 
-        const parser = new DOMParser();
         const serializer = new XMLSerializer();
         const wbDoc = parser.parseFromString(await zip.file("xl/workbook.xml").async("string"), "application/xml");
         const relsDoc = parser.parseFromString(await zip.file("xl/_rels/workbook.xml.rels").async("string"), "application/xml");
@@ -2246,13 +2831,16 @@
                 if (idx2Name >= 0 && !Utils.hasFormula(cell2Name)) queueCell(xmlPath, r, bounds.minCol + idx2Name, "str", "ОТСУТСТВУЕТ");
               }
 
+              const fStatusObj = fgisStatusByCode.get(cid) || null;
+              const fStatus = f ? "active" : (fStatusObj ? fStatusObj.status : (expiredCodes.has(cid) ? "expired" : "missing"));
+
               const isChanged =
-                (!Utils.hasFormula(cellName) && oldName.trim() !== finalName.trim()) ||
-                (idxEd >= 0 && !Utils.hasFormula(cellEd) && oldEd.trim() !== finalEd.trim()) ||
-                (idx2Code >= 0 && !Utils.hasFormula(cell2Code) && old2Code.trim() !== final2Code.trim()) ||
-                (idx2Ed >= 0 && !Utils.hasFormula(cell2Ed) && old2Ed.trim() !== final2Ed.trim()) ||
-                (idx2Name >= 0 && !Utils.hasFormula(cell2Name) && old2Name.trim() !== final2Name.trim()) ||
-                (idx2Coef >= 0 && !keepOrigCoef && !Utils.hasFormula(cell2Coef) && String(old2Coef) !== String(final2Coef));
+                (!Utils.hasFormula(cellName) && !Utils.areSpecValuesEqual("text", oldName, finalName)) ||
+                (idxEd >= 0 && !Utils.hasFormula(cellEd) && !Utils.areSpecValuesEqual("unit", oldEd, finalEd)) ||
+                (idx2Code >= 0 && !Utils.hasFormula(cell2Code) && !Utils.areSpecValuesEqual("text", old2Code, final2Code)) ||
+                (idx2Ed >= 0 && !Utils.hasFormula(cell2Ed) && !Utils.areSpecValuesEqual("unit", old2Ed, final2Ed)) ||
+                (idx2Name >= 0 && !Utils.hasFormula(cell2Name) && !Utils.areSpecValuesEqual("text", old2Name, final2Name)) ||
+                (idx2Coef >= 0 && !keepOrigCoef && !Utils.hasFormula(cell2Coef) && !Utils.areSpecValuesEqual("num", old2Coef, final2Coef));
 
               logs.push({
                 location: `${fileObj.name} · ${sName} [${tName}]`,
@@ -2269,7 +2857,12 @@
                 coef: final2Coef,
                 inMtrio: Boolean(m),
                 inFgis: Boolean(f),
-                isExpired: !f && expiredCodes.has(cid),
+                fgisStatus: fStatus,
+                fgisStatusNote: fStatusObj ? fStatusObj.note : "",
+                hasFgisConflict: Boolean(fStatusObj && fStatusObj.hasConflict),
+                isExpired: fStatus === "expired",
+                isFuture: fStatus === "future",
+                isInvalidDate: fStatus === "invalid_date",
                 isChanged,
                 qtyRecalculated: false
               });
@@ -2413,7 +3006,15 @@
                       if (cEd !== -1 && !Utils.hasFormula(nextEdCell)) queueCell(xmlPath, rNext, cEd, "str", "-");
                       if (cTwoRowCoef !== -1 && !Utils.hasFormula(nextCoefCell) && !keepOrigCoef) queueCell(xmlPath, rNext, cTwoRowCoef, "str", "-");
                     }
+                  } else {
+                    finalFc = oldFgisCode;
+                    finalFe = oldFe;
+                    finalFk = oldFk;
                   }
+                } else {
+                  finalFc = oldFgisCode;
+                  finalFe = oldFe;
+                  finalFk = oldFk;
                 }
               } else {
                 const cellFn = cFn !== -1 ? wsJs[Utils.indexToColLetters(cFn) + r] : null;
@@ -2439,14 +3040,15 @@
                     if (cFk !== -1 && !Utils.hasFormula(cellFk) && !keepOrigCoef) {
                       queueCell(xmlPath, r, cFk, typeof finalFk === "number" ? "num" : "str", finalFk);
                     }
-                    if (cFq !== -1) {
+                    if (cFq !== -1 && cQty !== -1) {
                       const cellFq = wsJs[Utils.indexToColLetters(cFq) + r];
-                      const qtyVal = wsJs[Utils.indexToColLetters(cQty) + r]?.v;
-                      if (!Utils.hasFormula(cellFq) && typeof qtyVal === "number" && Number.isFinite(qtyVal) && typeof finalFk === "number" && finalFk !== 0) {
+                      const qtyRaw = wsJs[Utils.indexToColLetters(cQty) + r]?.v;
+                      const qtyVal = Utils.parseNumber(qtyRaw);
+                      if (!Utils.hasFormula(cellFq) && !isNaN(qtyVal) && qtyVal > 0 && typeof finalFk === "number" && finalFk > 0) {
                         const nameForRound = finalName || (m ? m.name : "");
                         const newFq = Utils.roundQtyKper(qtyVal / finalFk, nameForRound);
                         const oldFqNum = Utils.parseNumber(cellFq?.v);
-                        if (isNaN(oldFqNum) || oldFqNum !== newFq) {
+                        if (isNaN(oldFqNum) || !Utils.areSpecValuesEqual("num", oldFqNum, newFq)) {
                           queueCell(xmlPath, r, cFq, "num", newFq);
                           qtyRecalculated = true;
                         }
@@ -2462,16 +3064,24 @@
                       if (!Utils.hasFormula(cellFq)) queueCell(xmlPath, r, cFq, "str", "-");
                     }
                   }
+                } else {
+                  finalFc = oldFgisCode;
+                  finalFn = oldFn;
+                  finalFe = oldFe;
+                  finalFk = oldFk;
                 }
               }
 
+              const fStatusObj = fgisStatusByCode.get(cid) || null;
+              const fStatus = f ? "active" : (fStatusObj ? fStatusObj.status : (expiredCodes.has(cid) ? "expired" : "missing"));
+
               const isChanged =
-                (!Utils.hasFormula(cellName) && oldName.trim() !== finalName.trim()) ||
-                (cEd !== -1 && !Utils.hasFormula(cellEd) && oldEd.trim() !== finalEd.trim()) ||
-                (oldFgisCode.trim() !== finalFc.trim()) ||
-                (!isTwoRowFormat && cFn !== -1 && oldFn.trim() !== finalFn.trim()) ||
-                (oldFe.trim() !== finalFe.trim()) ||
-                (!keepOrigCoef && String(oldFk) !== String(finalFk)) ||
+                (!Utils.hasFormula(cellName) && !Utils.areSpecValuesEqual("text", oldName, finalName)) ||
+                (cEd !== -1 && !Utils.hasFormula(cellEd) && !Utils.areSpecValuesEqual("unit", oldEd, finalEd)) ||
+                !Utils.areSpecValuesEqual("text", oldFgisCode, finalFc) ||
+                (!isTwoRowFormat && cFn !== -1 && !Utils.areSpecValuesEqual("text", oldFn, finalFn)) ||
+                !Utils.areSpecValuesEqual("unit", oldFe, finalFe) ||
+                (!keepOrigCoef && !Utils.areSpecValuesEqual("num", oldFk, finalFk)) ||
                 qtyRecalculated;
 
               logs.push({
@@ -2489,7 +3099,12 @@
                 coef: finalFk,
                 inMtrio: Boolean(m),
                 inFgis: Boolean(f),
-                isExpired: !f && expiredCodes.has(cid),
+                fgisStatus: fStatus,
+                fgisStatusNote: fStatusObj ? fStatusObj.note : "",
+                hasFgisConflict: Boolean(fStatusObj && fStatusObj.hasConflict),
+                isExpired: fStatus === "expired",
+                isFuture: fStatus === "future",
+                isInvalidDate: fStatus === "invalid_date",
                 isChanged,
                 qtyRecalculated
               });
@@ -2519,13 +3134,20 @@
           compressionOptions: { level: 6 }
         });
 
+        const structCheck = await this.verifyPatchedZip(blob, origSnapshot, Object.keys(updatesByXml), parser);
+        if (!structCheck.ok) {
+          structCheck.issues.forEach(iss => warnings.push(`[Структура ${fileObj.name}] ${iss}`));
+        }
+
         const patchedFileName = fileObj.name.replace(/\.(xlsm|xlsx)$/i, "_обновленный.$1");
         return {
           blob,
           patchedFileName,
           appliedCount: totalApplied,
           logs,
-          warnings
+          warnings,
+          structureOk: structCheck.ok,
+          structureIssues: structCheck.issues
         };
       }
     };
@@ -2643,12 +3265,30 @@
       // (компенсирует то, что SheetJS не пересчитывает Excel-формулы после XML-патча)
       syncItemWithDictionaries(cells, dictCtx) {
         if (!dictCtx || !dictCtx.hasDicts) {
-          return { expiredFgis: false, missingMtrio: false, missingFgis: false };
+          return {
+            expiredFgis: false,
+            futureFgis: false,
+            invalidDateFgis: false,
+            hasFgisConflict: false,
+            fgisStatus: "unknown",
+            fgisStatusNote: "",
+            missingMtrio: false,
+            missingFgis: false
+          };
         }
-        const { mtrioMap, activeMap, expiredCodes, toLower } = dictCtx;
+        const { mtrioMap, activeMap, expiredCodes, fgisStatusByCode = new Map(), toLower } = dictCtx;
         const cid = Utils.normCode(cells[CONFIG.MDM_COL]);
         if (!cid) {
-          return { expiredFgis: false, missingMtrio: true, missingFgis: true };
+          return {
+            expiredFgis: false,
+            futureFgis: false,
+            invalidDateFgis: false,
+            hasFgisConflict: false,
+            fgisStatus: "missing",
+            fgisStatusNote: "",
+            missingMtrio: true,
+            missingFgis: true
+          };
         }
 
         const keepOrigCoef = CONFIG.KEEP_ORIGINAL_COEF_CODES.has(cid);
@@ -2687,19 +3327,45 @@
         }
 
         this.normalizeCellValues(cells);
+        const fStatusObj = fgisStatusByCode.get(cid) || null;
+        const fgisStatus = f ? "active" : (fStatusObj ? fStatusObj.status : (expiredCodes && expiredCodes.has(cid) ? "expired" : "missing"));
         return {
-          expiredFgis: !f && expiredCodes.has(cid),
+          expiredFgis: fgisStatus === "expired",
+          futureFgis: fgisStatus === "future",
+          invalidDateFgis: fgisStatus === "invalid_date",
+          hasFgisConflict: Boolean(fStatusObj && fStatusObj.hasConflict),
+          fgisStatus,
+          fgisStatusNote: fStatusObj ? fStatusObj.note : "",
           missingMtrio: !m,
           missingFgis: !f
         };
+      },
+
+      hasFgisCodeFilled(cells) {
+        const fgis = Utils.normText(cells[9]).toLowerCase();
+        return Boolean(fgis && fgis !== "-" && fgis !== "–" && fgis !== "—" && fgis !== "отсутствует");
       },
 
       checkKperAudit(cells) {
         const qty = Utils.parseNumber(cells[6]);
         const kper = Utils.parseNumber(cells[11]);
         const qtyKper = Utils.parseNumber(cells[12]);
-        if (isNaN(qty) || isNaN(kper) || isNaN(qtyKper) || kper <= 0 || qty <= 0) {
-          return { mismatch: false, expected: null, actual: null, tip: "" };
+        const fgisFilled = this.hasFgisCodeFilled(cells);
+
+        if (isNaN(qty) || qty <= 0) {
+          return { mismatch: false, needsReview: false, col: 12, expected: null, actual: null, tip: "" };
+        }
+
+        // Пустой, текстовый или неположительный Кпер. при заполненном коде ФГИС — требует проверки
+        if (isNaN(kper) || kper <= 0) {
+          if (!fgisFilled) {
+            return { mismatch: false, needsReview: false, col: 11, expected: null, actual: null, tip: "" };
+          }
+          const rawKper = Utils.normText(cells[11]);
+          const reason = (!rawKper || rawKper === "-" || rawKper === "–" || rawKper === "—")
+            ? "Пустое значение «Коэф. перевода» при заполненном коде ФГИС — требует проверки"
+            : `Некорректное значение «${rawKper}» в «Коэф. перевода» при заполненном коде ФГИС — требует проверки`;
+          return { mismatch: true, needsReview: true, col: 11, expected: null, actual: rawKper || "пусто", tip: reason };
         }
 
         const itemName = cells[1];
@@ -2708,34 +3374,62 @@
         const roundedExpected = Utils.roundQtyKper(rawExpected, itemName);
         const targetDigits = Utils.getKperRoundDigits(rawExpected, itemName);
         const expectedStr = Utils.formatPlainNumber(roundedExpected);
-        const actualStr = Utils.formatPlainNumber(qtyKper);
         const usedFallback = Math.abs(rawExpected) > 0 &&
           Math.round(Math.abs(rawExpected) * (1 + Number.EPSILON * 4) * Math.pow(10, targetDigits)) === 0;
         const ruleNote = usedFallback
           ? (isCable ? "кабель/провод, до 1-й значащей цифры" : "до 1-й значащей цифры")
           : (isCable ? "кабель/провод — 5 знаков" : `${targetDigits} ${targetDigits === 5 ? "знаков" : "знака"}`);
 
+        // Пустое или текстовое «Кол-во с Кпер.» при заполненном коде ФГИС — требует проверки
+        if (isNaN(qtyKper)) {
+          if (!fgisFilled) {
+            return { mismatch: false, needsReview: false, col: 12, expected: roundedExpected, actual: null, tip: "" };
+          }
+          const rawFq = Utils.normText(cells[12]);
+          const reason = (!rawFq || rawFq === "-" || rawFq === "–" || rawFq === "—")
+            ? `Требует проверки: пустое «Кол-во с Кпер.» при заполненном коде ФГИС — ожидалось: ${expectedStr} (Кол-во ${qty} / Кпер ${kper}, ${ruleNote})`
+            : `Требует проверки: некорректное значение «${rawFq}» в «Кол-во с Кпер.» — ожидалось: ${expectedStr} (Кол-во ${qty} / Кпер ${kper}, ${ruleNote})`;
+          return { mismatch: true, needsReview: true, col: 12, expected: roundedExpected, actual: rawFq || "пусто", tip: reason };
+        }
+
+        const actualStr = Utils.formatPlainNumber(qtyKper);
+
         if (qtyKper === 0) {
           return {
             mismatch: true,
+            needsReview: false,
+            col: 12,
             expected: roundedExpected,
             actual: qtyKper,
             tip: `Явный 0 в «Кол-во с Кпер.» — ожидалось: ${expectedStr} (Кол-во ${qty} / Кпер ${kper}, ${ruleNote})`
           };
         }
 
+        if (qtyKper < 0) {
+          return {
+            mismatch: true,
+            needsReview: false,
+            col: 12,
+            expected: roundedExpected,
+            actual: qtyKper,
+            tip: `Отрицательное значение в «Кол-во с Кпер.» — ожидалось: ${expectedStr} (Кол-во ${qty} / Кпер ${kper}, ${ruleNote}), в файле: ${actualStr}`
+          };
+        }
+
         // 1. Точное совпадение с округлённым по правилу значением
         if (Math.abs(qtyKper - roundedExpected) <= Math.min(1e-9, Math.abs(roundedExpected) * 1e-6)) {
-          return { mismatch: false, expected: roundedExpected, actual: qtyKper, tip: "" };
+          return { mismatch: false, needsReview: false, col: 12, expected: roundedExpected, actual: qtyKper, tip: "" };
         }
 
         // 2. Совпадение с не округлённым точным значением (Кол-во / Кпер.)
         if (Math.abs(qtyKper - rawExpected) <= Math.min(1e-9, Math.abs(rawExpected) * 1e-6)) {
-          return { mismatch: false, expected: roundedExpected, actual: qtyKper, tip: "" };
+          return { mismatch: false, needsReview: false, col: 12, expected: roundedExpected, actual: qtyKper, tip: "" };
         }
 
         return {
           mismatch: true,
+          needsReview: false,
+          col: 12,
           expected: roundedExpected,
           actual: qtyKper,
           tip: `Ожидалось: ${expectedStr} (Кол-во ${qty} / Кпер ${kper}, ${ruleNote}), в файле: ${actualStr}`
@@ -2743,31 +3437,11 @@
       },
 
       normCompareEmpty(val) {
-        if (val === null || val === undefined) return "";
-        const s = String(val).replace(/[\s\u00A0]+/g, " ").trim();
-        if (s === "" || s === "-" || s === "–" || s === "—") return "";
-        return s;
+        return Utils.normCompareEmpty(val);
       },
 
       areSpecValuesEqual(kind, valA, valB) {
-        if (kind === "num") {
-          const na = Utils.parseNumber(valA);
-          const nb = Utils.parseNumber(valB);
-          if (!isNaN(na) && !isNaN(nb)) {
-            return Math.abs(na - nb) <= Math.max(1e-12, Math.max(Math.abs(na), Math.abs(nb)) * 1e-12);
-          }
-          return this.normCompareEmpty(valA).toLowerCase() === this.normCompareEmpty(valB).toLowerCase();
-        }
-        if (kind === "unit") {
-          const ua = this.normCompareEmpty(valA).toLowerCase()
-            .replace(/(\d)\s+([а-яa-zё]+)/gi, "$1$2")
-            .replace(/(\d)\s+(\d)/g, "$1$2");
-          const ub = this.normCompareEmpty(valB).toLowerCase()
-            .replace(/(\d)\s+([а-яa-zё]+)/gi, "$1$2")
-            .replace(/(\d)\s+(\d)/g, "$1$2");
-          return ua === ub;
-        }
-        return this.normCompareEmpty(valA).toLowerCase() === this.normCompareEmpty(valB).toLowerCase();
+        return Utils.areSpecValuesEqual(kind, valA, valB);
       },
 
       formatDiffValue(val, kind) {
@@ -2791,7 +3465,12 @@
 
           const bStr = this.formatDiffValue(bVal, field.kind);
           const aStr = this.formatDiffValue(aVal, field.kind);
-          const isExpiredNote = (mode === "check" && field.col === 9 && options.expiredFgis) ? " (срок ФСБЦ истёк)" : "";
+          let isExpiredNote = "";
+          if (mode === "check" && field.col === 9) {
+            if (options.expiredFgis) isExpiredNote = " (срок ФСБЦ истёк)";
+            else if (options.futureFgis) isExpiredNote = ` (ещё не действует${options.fgisStatusNote ? ": " + options.fgisStatusNote : ""})`;
+            else if (options.invalidDateFgis) isExpiredNote = " (некорректная дата в ФСБЦ)";
+          }
           const text = mode === "check"
             ? `${field.label}: в файле «${bStr}» → по справ. «${aStr}»${isExpiredNote}`
             : `${field.label}: «${bStr}» → «${aStr}»`;
@@ -2811,21 +3490,23 @@
 
       appendCheckKperDiff(diffs, cells, kperAudit) {
         if (!kperAudit || !kperAudit.mismatch) return;
-        const existingKperDiff = diffs.find(d => d.col === 12);
-        const expStr = Utils.formatPlainNumber(kperAudit.expected);
-        const actStr = Utils.formatPlainNumber(kperAudit.actual);
-        if (existingKperDiff) {
-          existingKperDiff.extra += ` (ошибка расчёта по текущему Кпер.: ${kperAudit.tip})`;
-          existingKperDiff.text += ` (ошибка расчёта по текущему Кпер.: ${kperAudit.tip})`;
+        const targetCol = kperAudit.col === 11 ? 11 : 12;
+        const targetLabel = targetCol === 11 ? "Коэф. перевода" : "Кол-во с Кпер.";
+        const existingDiff = diffs.find(d => d.col === targetCol);
+        const expStr = kperAudit.expected !== null ? Utils.formatPlainNumber(kperAudit.expected) : "—";
+        const actStr = typeof kperAudit.actual === "number" ? Utils.formatPlainNumber(kperAudit.actual) : String(kperAudit.actual ?? "пусто");
+        if (existingDiff) {
+          existingDiff.extra += ` (${kperAudit.tip})`;
+          existingDiff.text += ` (${kperAudit.tip})`;
         } else {
           diffs.push({
-            col: 12,
-            label: "Кол-во с Кпер.",
+            col: targetCol,
+            label: targetLabel,
             before: actStr,
             after: expStr,
             extra: "",
             isCustomText: true,
-            text: `Кол-во с Кпер.: ${kperAudit.tip}`
+            text: `${targetLabel}: ${kperAudit.tip}`
           });
         }
       },
@@ -2876,13 +3557,27 @@
           }
 
           this.normalizeCellValues(cells);
-          let syncInfo = { expiredFgis: false, missingMtrio: false, missingFgis: false };
+          let syncInfo = {
+            expiredFgis: false,
+            futureFgis: false,
+            invalidDateFgis: false,
+            hasFgisConflict: false,
+            fgisStatus: "unknown",
+            fgisStatusNote: "",
+            missingMtrio: false,
+            missingFgis: false
+          };
           let diffs = [];
           if (checkOnly) {
             if (dictCtx && dictCtx.hasDicts) {
               const expectedCells = [...cells];
               syncInfo = this.syncItemWithDictionaries(expectedCells, dictCtx);
-              diffs = this.diffSpecCells(cells, expectedCells, "check", { expiredFgis: syncInfo.expiredFgis });
+              diffs = this.diffSpecCells(cells, expectedCells, "check", {
+                expiredFgis: syncInfo.expiredFgis,
+                futureFgis: syncInfo.futureFgis,
+                invalidDateFgis: syncInfo.invalidDateFgis,
+                fgisStatusNote: syncInfo.fgisStatusNote
+              });
             }
           } else {
             syncInfo = this.syncItemWithDictionaries(cells, dictCtx);
@@ -2917,10 +3612,17 @@
                 isFileTitle: false,
                 rawRowIdx: item.rawRowIdx,
                 kperMismatch: kperAudit.mismatch,
+                kperNeedsReview: Boolean(kperAudit.needsReview),
+                kperCol: kperAudit.col || 12,
                 kperTip: kperAudit.tip,
                 kperExpected: kperAudit.expected,
                 missingCode: this.isMissingCode(item.cells),
-                expiredFgis: item.syncInfo.expiredFgis,
+                expiredFgis: Boolean(item.syncInfo.expiredFgis),
+                futureFgis: Boolean(item.syncInfo.futureFgis),
+                invalidDateFgis: Boolean(item.syncInfo.invalidDateFgis),
+                hasFgisConflict: Boolean(item.syncInfo.hasFgisConflict),
+                fgisStatus: item.syncInfo.fgisStatus || "unknown",
+                fgisStatusNote: item.syncInfo.fgisStatusNote || "",
                 missingMtrio: item.syncInfo.missingMtrio,
                 diffs: itemDiffs,
                 diffCols,
@@ -2969,13 +3671,27 @@
           }
 
           this.normalizeCellValues(cells);
-          let syncInfo = { expiredFgis: false, missingMtrio: false, missingFgis: false };
+          let syncInfo = {
+            expiredFgis: false,
+            futureFgis: false,
+            invalidDateFgis: false,
+            hasFgisConflict: false,
+            fgisStatus: "unknown",
+            fgisStatusNote: "",
+            missingMtrio: false,
+            missingFgis: false
+          };
           let diffs = [];
           if (checkOnly) {
             if (dictCtx && dictCtx.hasDicts) {
               const expectedCells = [...cells];
               syncInfo = this.syncItemWithDictionaries(expectedCells, dictCtx);
-              diffs = this.diffSpecCells(cells, expectedCells, "check", { expiredFgis: syncInfo.expiredFgis });
+              diffs = this.diffSpecCells(cells, expectedCells, "check", {
+                expiredFgis: syncInfo.expiredFgis,
+                futureFgis: syncInfo.futureFgis,
+                invalidDateFgis: syncInfo.invalidDateFgis,
+                fgisStatusNote: syncInfo.fgisStatusNote
+              });
             }
           } else {
             syncInfo = this.syncItemWithDictionaries(cells, dictCtx);
@@ -2994,10 +3710,17 @@
             isFileTitle: false,
             rawRowIdx: i,
             kperMismatch: kperAudit.mismatch,
+            kperNeedsReview: Boolean(kperAudit.needsReview),
+            kperCol: kperAudit.col || 12,
             kperTip: kperAudit.tip,
             kperExpected: kperAudit.expected,
             missingCode: this.isMissingCode(cells),
-            expiredFgis: syncInfo.expiredFgis,
+            expiredFgis: Boolean(syncInfo.expiredFgis),
+            futureFgis: Boolean(syncInfo.futureFgis),
+            invalidDateFgis: Boolean(syncInfo.invalidDateFgis),
+            hasFgisConflict: Boolean(syncInfo.hasFgisConflict),
+            fgisStatus: syncInfo.fgisStatus || "unknown",
+            fgisStatusNote: syncInfo.fgisStatusNote || "",
             missingMtrio: syncInfo.missingMtrio,
             diffs,
             diffCols,
@@ -3216,26 +3939,48 @@
                 state.mtrioMap = dictRes.map;
                 const saved = await StorageModule.saveDict("mtrio", {
                   fileName: file.name,
+                  sheetName: dictRes.sheetName,
+                  dupInfo: dictRes.dupInfo,
                   entries: Array.from(dictRes.map.entries())
                 });
                 state.mtrioMeta = {
                   fileName: file.name,
+                  sheetName: dictRes.sheetName,
                   count: dictRes.map.size,
+                  dupInfo: dictRes.dupInfo,
                   expiresAt: saved ? saved.expiresAt : null
                 };
-                messages.push(`Загружен справочник МТРиО: «${file.name}» (${dictRes.map.size} поз.)`);
+                messages.push(`Загружен справочник МТРиО: «${file.name}» [лист «${dictRes.sheetName}»] (${dictRes.map.size} уникальных поз.)`);
+                if (dictRes.dupInfo && dictRes.dupInfo.dupCount > 0) {
+                  const d = dictRes.dupInfo;
+                  warnings.push(`В МТРиО найдены дубли кодов МДМ: всего ${d.dupCount} (конфликтующих: ${d.conflictDupCount}, полных: ${d.exactDupCount}). Рабочей оставлена последняя строка.`);
+                  if (d.conflictSamples.length > 0) {
+                    warnings.push(`Примеры конфликтующих дублей МТРиО: ${d.conflictSamples.slice(0, 5).join("; ")}${d.conflictSamples.length > 5 ? " …" : ""}`);
+                  }
+                }
               } else if (dictRes.type === "fgis") {
                 state.fgisRows = dictRes.rows;
                 const saved = await StorageModule.saveDict("fgis", {
                   fileName: file.name,
+                  sheetName: dictRes.sheetName,
+                  dateIssues: dictRes.dateIssues,
                   rows: dictRes.rows
                 });
                 state.fgisMeta = {
                   fileName: file.name,
+                  sheetName: dictRes.sheetName,
                   count: dictRes.rows.length,
+                  dateIssues: dictRes.dateIssues,
                   expiresAt: saved ? saved.expiresAt : null
                 };
-                messages.push(`Загружен справочник ФГИС/ФСБЦ: «${file.name}» (${dictRes.rows.length} строк)`);
+                messages.push(`Загружен справочник ФГИС/ФСБЦ: «${file.name}» [лист «${dictRes.sheetName}»] (${dictRes.rows.length} строк)`);
+                if (dictRes.dateIssues && (dictRes.dateIssues.invalidCount > 0 || dictRes.dateIssues.invertedCount > 0)) {
+                  const di = dictRes.dateIssues;
+                  warnings.push(`В ФГИС/ФСБЦ найдены проблемы дат: некорректных строк — ${di.invalidCount}, начало позже окончания — ${di.invertedCount}.`);
+                  if (di.samples.length > 0) {
+                    warnings.push(`Примеры дат ФСБЦ: ${di.samples.slice(0, 5).join("; ")}${di.samples.length > 5 ? " …" : ""}`);
+                  }
+                }
               }
               continue;
             }
@@ -3291,7 +4036,8 @@
         const toLower = $("lowerUnits").checked;
         const doSoSheets = $("updateSoSheets").checked;
         const targetMs = Utils.parseTargetDateUTC($("targetDate").value);
-        const { activeMap, expiredCodes } = DictionaryModule.buildActiveFgisLookup(state.fgisRows, targetMs);
+        const lookup = DictionaryModule.buildActiveFgisLookup(state.fgisRows, targetMs);
+        const { activeMap, expiredCodes, futureCodes, invalidDateCodes, conflictCodes, fgisStatusByCode } = lookup;
 
         const allLogs = [];
         const allWarnings = [];
@@ -3306,6 +4052,7 @@
             mtrioMap: state.mtrioMap,
             activeMap,
             expiredCodes,
+            fgisStatusByCode,
             toLower,
             doSoSheets
           });
@@ -3313,14 +4060,39 @@
           fObj.patchedFileName = res.patchedFileName;
           fObj.patchedCount = res.appliedCount;
           fObj.patchWarnings = res.warnings;
+          fObj.structureOk = res.structureOk;
+          fObj.structureIssues = res.structureIssues;
           patchedFilesCount++;
           allLogs.push(...res.logs);
           allWarnings.push(...res.warnings);
         }
 
+        if (futureCodes.size > 0) {
+          const usedFuture = new Set(allLogs.filter(x => x.isFuture).map(x => x.code));
+          if (usedFuture.size > 0) allWarnings.push(`Позиции с кодом ФСБЦ, который ещё не начал действовать: ${usedFuture.size} код(ов).`);
+        }
+        if (invalidDateCodes.size > 0) {
+          const usedInvalid = new Set(allLogs.filter(x => x.isInvalidDate).map(x => x.code));
+          if (usedInvalid.size > 0) allWarnings.push(`Позиции с некорректными датами в справочнике ФСБЦ: ${usedInvalid.size} код(ов).`);
+        }
+        if (conflictCodes.size > 0) {
+          const usedConflict = new Set(allLogs.filter(x => x.hasFgisConflict).map(x => x.code));
+          if (usedConflict.size > 0) allWarnings.push(`Позиции с конкурирующими действующими записями ФСБЦ: ${usedConflict.size} код(ов) — выбрана более поздняя дата начала / последняя строка.`);
+        }
+
         state.reportLogs = allLogs;
         state.patchWarnings = allWarnings;
-        return { patchedFilesCount, logs: allLogs, warnings: allWarnings, activeMap, expiredCodes };
+        return {
+          patchedFilesCount,
+          logs: allLogs,
+          warnings: allWarnings,
+          activeMap,
+          expiredCodes,
+          futureCodes,
+          invalidDateCodes,
+          conflictCodes,
+          fgisStatusByCode
+        };
       },
 
       // Этап 2 и 3: Генератор спецификации + комплексная проверка
@@ -3338,6 +4110,9 @@
         let kperWarnings = 0;
         let missingCodeCount = 0;
         let expiredFgisCount = 0;
+        let futureFgisCount = 0;
+        let invalidDateFgisCount = 0;
+        let conflictFgisCount = 0;
         let changedItemsCount = 0;
         let dupCount = 0;
         const readLog = [];
@@ -3446,7 +4221,17 @@
             }
             if (r.expiredFgis) {
               expiredFgisCount++;
-              auditRows.push(["Истёк срок ФСБЦ", r.cells[0], r.cells[1], r.source, `Код МДМ ${r.cells[3]}: срок действия ФСБЦ истёк`]);
+              auditRows.push(["Истёк срок ФСБЦ", r.cells[0], r.cells[1], r.source, `Код МДМ ${r.cells[3]}: ${r.fgisStatusNote || "срок действия ФСБЦ истёк"}`]);
+            } else if (r.futureFgis) {
+              futureFgisCount++;
+              auditRows.push(["Будущая дата ФСБЦ", r.cells[0], r.cells[1], r.source, `Код МДМ ${r.cells[3]}: ${r.fgisStatusNote || "код ещё не действует"}`]);
+            } else if (r.invalidDateFgis) {
+              invalidDateFgisCount++;
+              auditRows.push(["Некорректная дата ФСБЦ", r.cells[0], r.cells[1], r.source, `Код МДМ ${r.cells[3]}: ${r.fgisStatusNote || "некорректные даты действия"}`]);
+            }
+            if (r.hasFgisConflict) {
+              conflictFgisCount++;
+              auditRows.push(["Конфликт ФСБЦ", r.cells[0], r.cells[1], r.source, `Код МДМ ${r.cells[3]}: ${r.fgisStatusNote || "несколько действующих записей"}`]);
             }
             if (r.missingCode) missingCodeCount++;
           }
@@ -3485,6 +4270,15 @@
         if (expiredFgisCount > 0) {
           warnings.push(`Позиций с истёкшим сроком ФСБЦ: ${expiredFgisCount} стр.`);
         }
+        if (futureFgisCount > 0) {
+          warnings.push(`Позиций с будущей датой начала ФСБЦ: ${futureFgisCount} стр.`);
+        }
+        if (invalidDateFgisCount > 0) {
+          warnings.push(`Позиций с некорректной датой ФСБЦ: ${invalidDateFgisCount} стр.`);
+        }
+        if (conflictFgisCount > 0) {
+          warnings.push(`Позиций с конкурирующими действующими записями ФСБЦ: ${conflictFgisCount} стр.`);
+        }
 
         state.specRows = allRows;
         state.specAuditRows = auditRows;
@@ -3504,6 +4298,9 @@
           kperWarnings,
           missingCodeCount,
           expiredFgisCount,
+          futureFgisCount,
+          invalidDateFgisCount,
+          conflictFgisCount,
           changedItemsCount,
           dupCount
         };
@@ -3542,6 +4339,7 @@
               mtrioMap: state.mtrioMap,
               activeMap: upd.activeMap,
               expiredCodes: upd.expiredCodes,
+              fgisStatusByCode: upd.fgisStatusByCode,
               toLower
             };
             statusLines.push(`Этап 1 (Автозаполнение): обновлено файлов — ${upd.patchedFilesCount}, проверено позиций — ${upd.logs.length}.`);
@@ -3620,7 +4418,7 @@
           UIModule.setStepStates("done", "", "");
 
           const changedCount = upd.logs.filter(x => x.isChanged).length;
-          const issuesCount = upd.logs.filter(x => x.isExpired || !x.inMtrio).length;
+          const issuesCount = upd.logs.filter(x => x.isExpired || x.isFuture || x.isInvalidDate || x.hasFgisConflict || !x.inMtrio).length;
 
           state.historyItems = await StorageModule.addHistory({
             action: "Обновление шаблонов",
@@ -3634,7 +4432,7 @@
           UIModule.renderAllResults();
           UIModule.switchView("report");
 
-          const hasAnyIssue = upd.logs.some(x => !x.inMtrio || !x.inFgis || x.isExpired || x.isChanged);
+          const hasAnyIssue = upd.logs.some(x => !x.inMtrio || !x.inFgis || x.isExpired || x.isFuture || x.isInvalidDate || x.hasFgisConflict || x.isChanged);
           if (upd.logs.length > 0 && !hasAnyIssue && upd.warnings.length === 0) {
             $("noDiffModal").classList.remove("hidden");
           }
@@ -3670,8 +4468,8 @@
 
           if (hasDicts) {
             const targetMs = Utils.parseTargetDateUTC($("targetDate").value);
-            const { activeMap, expiredCodes } = DictionaryModule.buildActiveFgisLookup(state.fgisRows, targetMs);
-            dictCtx = { hasDicts: true, mtrioMap: state.mtrioMap, activeMap, expiredCodes, toLower };
+            const { activeMap, expiredCodes, fgisStatusByCode } = DictionaryModule.buildActiveFgisLookup(state.fgisRows, targetMs);
+            dictCtx = { hasDicts: true, mtrioMap: state.mtrioMap, activeMap, expiredCodes, fgisStatusByCode, toLower };
           }
 
           const gen = await this.runStepGenerateAndCheck(dictCtx, false, true);
@@ -3704,6 +4502,9 @@
           const hasProblems =
             gen.meta.kperWarnings > 0 ||
             gen.meta.expiredFgisCount > 0 ||
+            gen.meta.futureFgisCount > 0 ||
+            gen.meta.invalidDateFgisCount > 0 ||
+            gen.meta.conflictFgisCount > 0 ||
             gen.meta.changedItemsCount > 0 ||
             gen.meta.dupCount > 0;
           if (!hasProblems && hasDicts && gen.allRows.length > 0) {
@@ -3789,21 +4590,56 @@
         $("libErrorModal").classList.remove("hidden");
       },
 
+      showStorageWarning(msg) {
+        const banner = $("storageAlertBanner");
+        const textEl = $("storageAlertText");
+        if (!banner || !textEl) return;
+        const existing = textEl.textContent.trim();
+        if (!existing) {
+          textEl.textContent = msg;
+        } else if (!existing.includes(msg)) {
+          textEl.textContent = existing + "\n" + msg;
+        }
+        banner.classList.remove("hidden");
+      },
+
+      clearStorageWarning() {
+        const banner = $("storageAlertBanner");
+        const textEl = $("storageAlertText");
+        if (textEl) textEl.textContent = "";
+        if (banner) banner.classList.add("hidden");
+      },
+
       async verifyLibraries() {
         const res = await (window.__libsReadyPromise || Promise.resolve({
           xlsxOk: typeof window.XLSX !== "undefined",
-          jszipOk: typeof window.JSZip !== "undefined"
+          jszipOk: typeof window.JSZip !== "undefined",
+          xlsxInfo: { ok: typeof window.XLSX !== "undefined", version: window.XLSX?.version || "", fallback: false, url: "" },
+          jszipInfo: { ok: typeof window.JSZip !== "undefined", version: window.JSZip?.version || "", fallback: false, url: "" }
         }));
         state.libsReady = Boolean(res.xlsxOk && res.jszipOk);
+        const badge = $("libsBadge");
         const dot = $("libsDot");
         const txt = $("libsText");
         if (state.libsReady) {
-          dot.className = "badge-dot";
-          txt.textContent = "SheetJS + JSZip готовы";
+          const xi = res.xlsxInfo || { version: window.XLSX?.version || "", fallback: false, url: "" };
+          const zi = res.jszipInfo || { version: window.JSZip?.version || "", fallback: false, url: "" };
+          const xVer = xi.version || "?";
+          const zVer = zi.version || "?";
+          const isFallback = Boolean(xi.fallback || zi.fallback);
+          dot.className = isFallback ? "badge-dot warn" : "badge-dot";
+          txt.textContent = `SheetJS ${xVer}${xi.fallback ? " (резерв)" : ""} + JSZip ${zVer}${zi.fallback ? " (резерв)" : ""}`;
+          if (badge) {
+            badge.title = [
+              `SheetJS ${xVer}: ${xi.url || "локально"}`,
+              `JSZip ${zVer}: ${zi.url || "локально"}`
+            ].join("\n");
+          }
           $("libErrorModal").classList.add("hidden");
         } else {
           dot.className = "badge-dot err";
           txt.textContent = "Нет библиотек Excel";
+          if (badge) badge.title = "Не удалось загрузить SheetJS и/или JSZip";
           this.showLibErrorModal(res.xlsxOk, res.jszipOk);
         }
         this.renderAllControls();
@@ -3842,9 +4678,17 @@
 
         if (state.mtrioMap && state.mtrioMeta) {
           elMtrio.className = "ref-item ok";
+          const sheetTxt = state.mtrioMeta.sheetName ? ` [«${Utils.escapeHtml(state.mtrioMeta.sheetName)}»]` : "";
+          const di = state.mtrioMeta.dupInfo;
+          let dupPill = "";
+          if (di && di.dupCount > 0) {
+            const tipParts = [`Повторов МДМ: ${di.dupCount} (конфликтов: ${di.conflictDupCount}, полных: ${di.exactDupCount}). Рабочей оставлена последняя строка.`];
+            if (di.conflictSamples && di.conflictSamples.length > 0) tipParts.push(...di.conflictSamples.slice(0, 8));
+            dupPill = `<span class="ref-dup-pill" title="${Utils.escapeHtml(tipParts.join("\n"))}">Дубли: ${di.dupCount}${di.conflictDupCount ? ` (конфл. ${di.conflictDupCount})` : ""}</span>`;
+          }
           elMtrio.innerHTML =
-            `<span>✓ <strong>МТРиО:</strong> ${Utils.escapeHtml(state.mtrioMeta.fileName)} (${state.mtrioMeta.count.toLocaleString("ru-RU")} поз.)</span>` +
-            (state.mtrioMeta.expiresAt ? `<span class="cache-pill">${Utils.formatCacheBadge(state.mtrioMeta.expiresAt)}</span>` : "");
+            `<span>✓ <strong>МТРиО:</strong> ${Utils.escapeHtml(state.mtrioMeta.fileName)}${sheetTxt} (${state.mtrioMeta.count.toLocaleString("ru-RU")} поз.)</span>` +
+            `<span class="ref-meta-right">${dupPill}${state.mtrioMeta.expiresAt ? `<span class="cache-pill">${Utils.formatCacheBadge(state.mtrioMeta.expiresAt)}</span>` : ""}</span>`;
         } else {
           elMtrio.className = "ref-item miss";
           elMtrio.innerHTML = `<span>1. <strong>Справочник МТРиО:</strong> <em>не загружен</em></span>`;
@@ -3852,9 +4696,18 @@
 
         if (state.fgisRows && state.fgisMeta) {
           elFgis.className = "ref-item ok";
+          const sheetTxt = state.fgisMeta.sheetName ? ` [«${Utils.escapeHtml(state.fgisMeta.sheetName)}»]` : "";
+          const fdi = state.fgisMeta.dateIssues;
+          let datePill = "";
+          if (fdi && (fdi.invalidCount > 0 || fdi.invertedCount > 0)) {
+            const totalBad = (fdi.invalidCount || 0) + (fdi.invertedCount || 0);
+            const tipParts = [`Проблемы дат: некорректных — ${fdi.invalidCount || 0}, инверсия — ${fdi.invertedCount || 0}`];
+            if (fdi.samples && fdi.samples.length > 0) tipParts.push(...fdi.samples.slice(0, 8));
+            datePill = `<span class="ref-dup-pill" title="${Utils.escapeHtml(tipParts.join("\n"))}">Даты: ${totalBad} ош.</span>`;
+          }
           elFgis.innerHTML =
-            `<span>✓ <strong>ФГИС (ФСБЦ):</strong> ${Utils.escapeHtml(state.fgisMeta.fileName)} (${state.fgisMeta.count.toLocaleString("ru-RU")} строк)</span>` +
-            (state.fgisMeta.expiresAt ? `<span class="cache-pill">${Utils.formatCacheBadge(state.fgisMeta.expiresAt)}</span>` : "");
+            `<span>✓ <strong>ФГИС (ФСБЦ):</strong> ${Utils.escapeHtml(state.fgisMeta.fileName)}${sheetTxt} (${state.fgisMeta.count.toLocaleString("ru-RU")} строк)</span>` +
+            `<span class="ref-meta-right">${datePill}${state.fgisMeta.expiresAt ? `<span class="cache-pill">${Utils.formatCacheBadge(state.fgisMeta.expiresAt)}</span>` : ""}</span>`;
         } else {
           elFgis.className = "ref-item miss";
           elFgis.innerHTML = `<span>2. <strong>Соответствия ФГИС/ФСБЦ:</strong> <em>не загружен</em></span>`;
@@ -3879,7 +4732,14 @@
             pills.push(`<span class="sheet-pill">Готовая СО</span>`);
           }
           if (item.hasVba) pills.push(`<span class="sheet-pill vba">VBA сохраняется</span>`);
-          if (item.patchedBlob) pills.push(`<span class="sheet-pill so">Обновлён (${item.patchedCount} яч.)</span>`);
+          if (item.patchedBlob) {
+            pills.push(`<span class="sheet-pill so">Обновлён (${item.patchedCount} яч.)</span>`);
+            if (item.structureOk === false && Array.isArray(item.structureIssues) && item.structureIssues.length > 0) {
+              pills.push(`<span class="sheet-pill warn" title="${Utils.escapeHtml(item.structureIssues.join("\n"))}">Структура: ${item.structureIssues.length} замеч.</span>`);
+            } else if (item.structureOk === true) {
+              pills.push(`<span class="sheet-pill" title="Проверены целостность ZIP, XML, VBA, листы, таблицы, диаграммы, элементы управления и внешние связи">Структура OK</span>`);
+            }
+          }
 
           const dlBtnHtml = item.patchedBlob
             ? `<button type="button" class="btn-file-dl" title="Скачать обновлённый шаблон">⬇ Скачать обновлённый</button>`
@@ -4054,17 +4914,22 @@
                 const diffMsg = (row.type === "item" && row.diffCols && row.diffCols[idx]) ? row.diffCols[idx] : "";
                 const isChangedCell = Boolean(diffMsg);
 
-                const warnKper = row.type === "item" && row.kperMismatch && idx === 12 ? " kper-cell-warn" : "";
-                const warnExpired = row.type === "item" && row.expiredFgis && idx === 9 ? " expired-code-warn" : "";
+                const kperColTarget = row.kperCol === 11 ? 11 : 12;
+                const warnKper = row.type === "item" && row.kperMismatch && idx === kperColTarget ? " kper-cell-warn" : "";
+                const hasFgisDateIssue = Boolean(row.expiredFgis || row.futureFgis || row.invalidDateFgis);
+                const warnExpired = row.type === "item" && hasFgisDateIssue && idx === 9 ? " expired-code-warn" : "";
                 const changedCls = isChangedCell ? " cell-changed" : "";
 
                 const tips = [];
                 if (diffMsg) tips.push(diffMsg);
-                if (row.type === "item" && row.kperMismatch && idx === 12 && row.kperTip && !diffMsg.includes(row.kperTip)) {
+                if (row.type === "item" && row.kperMismatch && idx === kperColTarget && row.kperTip && !diffMsg.includes(row.kperTip)) {
                   tips.push(row.kperTip);
                 }
-                if (row.type === "item" && row.expiredFgis && idx === 9 && !diffMsg.includes("истёк")) {
-                  tips.push("Срок действия кода ФСБЦ истёк");
+                if (row.type === "item" && idx === 9) {
+                  if (row.expiredFgis && !diffMsg.includes("истёк")) tips.push(row.fgisStatusNote || "Срок действия кода ФСБЦ истёк");
+                  if (row.futureFgis && !diffMsg.includes("не действует")) tips.push(row.fgisStatusNote || "Код ФСБЦ ещё не начал действовать");
+                  if (row.invalidDateFgis && !diffMsg.includes("некоррект")) tips.push(row.fgisStatusNote || "Некорректные даты действия в справочнике ФСБЦ");
+                  if (row.hasFgisConflict && row.fgisStatusNote) tips.push(row.fgisStatusNote);
                 }
                 const titleAttr = tips.length ? ` title="${Utils.escapeHtml(tips.join(" | "))}"` : "";
 
@@ -4132,6 +4997,7 @@
         const filtered = logs.filter(item => {
           if (state.reportFilter === "changed" && !item.isChanged) return false;
           if (state.reportFilter === "expired" && !item.isExpired) return false;
+          if (state.reportFilter === "date_issues" && !(item.isFuture || item.isInvalidDate || item.hasFgisConflict)) return false;
           if (state.reportFilter === "no_mtrio" && item.inMtrio) return false;
           if (state.reportFilter === "no_fgis" && item.inFgis) return false;
           if (q) {
@@ -4143,19 +5009,23 @@
 
         $("reportBody").innerHTML = filtered.length
           ? filtered.map(item => {
-              const warnRow = !item.inMtrio || (item.isExpired && item.isChanged);
+              const warnRow = !item.inMtrio || ((item.isExpired || item.isFuture || item.isInvalidDate) && item.isChanged);
+              const noteTip = item.fgisStatusNote ? ` title="${Utils.escapeHtml(item.fgisStatusNote)}"` : "";
               let badges = "";
               if (!item.inMtrio) badges += `<span class="badge-status st-missing">Нет в МТРиО</span>`;
-              if (item.isExpired) badges += `<span class="badge-status st-expired">Срок ФСБЦ истёк</span>`;
+              if (item.isExpired) badges += `<span class="badge-status st-expired"${noteTip}>Срок ФСБЦ истёк</span>`;
+              else if (item.isFuture) badges += `<span class="badge-status st-expired"${noteTip}>Ещё не действует</span>`;
+              else if (item.isInvalidDate) badges += `<span class="badge-status st-expired"${noteTip}>Некорректная дата ФСБЦ</span>`;
               else if (!item.inFgis) badges += `<span class="badge-status st-missing">Нет ФСБЦ</span>`;
+              if (item.hasFgisConflict) badges += `<span class="badge-status st-expired"${noteTip}>Конфликт ФСБЦ</span>`;
               if (item.isChanged) badges += `<span class="badge-status st-changed">Обновлено</span>`;
               if (item.qtyRecalculated) badges += `<span class="badge-status st-ok">Кпер. пересчитан</span>`;
               if (!badges) badges = `<span class="badge-status st-ok">Без изменений</span>`;
 
-              const nameDiff = item.oldName.trim() !== item.name.trim()
+              const nameDiff = !Utils.areSpecValuesEqual("text", item.oldName, item.name)
                 ? `<span class="old-val">${Utils.escapeHtml(item.oldName)}</span>${Utils.escapeHtml(item.name)}`
                 : Utils.escapeHtml(item.name);
-              const fgisDiff = item.oldFgisCode.trim() !== item.fgisCode.trim()
+              const fgisDiff = !Utils.areSpecValuesEqual("text", item.oldFgisCode, item.fgisCode)
                 ? `<span class="old-val">${Utils.escapeHtml(item.oldFgisCode)}</span>${Utils.escapeHtml(item.fgisCode)}`
                 : Utils.escapeHtml(item.fgisCode);
 
@@ -4200,9 +5070,167 @@
     };
 
     /* =========================================================================
+     * МОДУЛЬ 9: ВСТРОЕННЫЕ АВТОТЕСТЫ БИЗНЕС-ПРАВИЛ
+     * ========================================================================= */
+    const SelfTestModule = {
+      runAll() {
+        const results = [];
+        function test(group, name, fn) {
+          try {
+            fn();
+            results.push({ ok: true, group, name, error: "" });
+          } catch (e) {
+            results.push({ ok: false, group, name, error: (e && e.message) ? e.message : String(e) });
+          }
+        }
+        function eq(actual, expected, msg = "") {
+          if (actual !== expected) {
+            throw new Error(`${msg ? msg + ": " : ""}ожидалось ${JSON.stringify(expected)}, получено ${JSON.stringify(actual)}`);
+          }
+        }
+
+        // 1. Определение кабеля/провода
+        test("Кабель/провод", "Кабель и Провод в начале строки распознаются", () => {
+          eq(Utils.isCableOrWire("Кабель силовой АСБл 3х120-10"), true);
+          eq(Utils.isCableOrWire("  \u00A0Провод ПуГВнг(А)-LS 1х25"), true);
+          eq(Utils.isCableOrWire("кабель"), true);
+          eq(Utils.isCableOrWire("Кабель-канал 40х40"), false);
+          eq(Utils.isCableOrWire("Муфта кабельная концевая"), false);
+          eq(Utils.isCableOrWire("Проволока стальная"), false);
+          eq(Utils.isCableOrWire("Проводник заземления"), false);
+        });
+
+        // 2. Округление Кол-во с Кпер.
+        test("Округление Кпер.", "Контрольные позиции и пороги 3/4/5 знаков", () => {
+          eq(Utils.roundQtyKper(0.654 / 1000, "Болт шестигранный М10х60"), 0.0007, "болт 1.24");
+          eq(Utils.roundQtyKper(0.244211 / 525, "Эмаль 1,9 кг черная"), 0.0005, "эмаль 1.29");
+          eq(Utils.roundQtyKper(4 / 657.6363636, "Саморез прессшайба"), 0.006, "саморез 1.32");
+          eq(Utils.roundQtyKper(0.027664 / 0.2, "Электрод"), 0.138, "электрод 1.33");
+          eq(Utils.roundQtyKper(36.72 / 1000, "Кабель силовой"), 0.03672, "кабель 2.1");
+          eq(Utils.roundQtyKper(12.345678 / 1, "Провод СИП-2 3х120"), 12.34568, "провод");
+          eq(Utils.roundQtyKper(0.5 / 0.25316455, "Труба БНТ"), 1.975, "труба 2.3");
+          eq(Utils.roundQtyKper(0.0048 / 1000, "Болт"), 0.000005, "<0.000005 (вверх)");
+          eq(Utils.roundQtyKper(0.00023 / 1000, "Болт"), 0.0000002, "<0.000005 (вниз)");
+          eq(Utils.formatPlainNumber(0.0000002), "0.0000002", "без научной нотации");
+        });
+
+        // 3. Аудит Кпер.: явный ноль, пустое, текст, прочерк при ОТСУТСТВУЕТ
+        test("checkKperAudit", "Ошибки расчёта, пустое и текстовое значение", () => {
+          const ok124 = SpecGeneratorModule.checkKperAudit(["1.24","Болт М10","","5876","","кг",0.654,"","","01.7.15.02-0082","т",1000,0.0007,""]);
+          eq(ok124.mismatch, false, "0.0007 корректно");
+          const rawOk = SpecGeneratorModule.checkKperAudit(["1.33","Электрод","","32894","","упак",0.027664,"","","01.7.11.07-0165","кг",0.2,0.13832,""]);
+          eq(rawOk.mismatch, false, "точное сырое корректно");
+          const badZero = SpecGeneratorModule.checkKperAudit(["1.24","Болт М10","","5876","","кг",0.654,"","","01.7.15.02-0082","т",1000,0,""]);
+          eq(badZero.mismatch, true, "явный 0 — ошибка");
+          const badEmptyWithFgis = SpecGeneratorModule.checkKperAudit(["1.24","Болт М10","","5876","","кг",0.654,"","","01.7.15.02-0082","т",1000,"",""]);
+          eq(badEmptyWithFgis.mismatch, true, "пусто при коде ФГИС — требует проверки");
+          eq(badEmptyWithFgis.needsReview, true, "needsReview=true для пустого");
+          const badTextWithFgis = SpecGeneratorModule.checkKperAudit(["1.24","Болт М10","","5876","","кг",0.654,"","","01.7.15.02-0082","т",1000,"нет",""]);
+          eq(badTextWithFgis.mismatch, true, "текст при коде ФГИС — требует проверки");
+          const okMissingFgis = SpecGeneratorModule.checkKperAudit(["1.22","Зажим","","17833","","шт",4,"","","ОТСУТСТВУЕТ","-","-","-",""]);
+          eq(okMissingFgis.mismatch, false, "прочерк без кода ФГИС — норма");
+          const badKperText = SpecGeneratorModule.checkKperAudit(["1.24","Болт М10","","5876","","кг",0.654,"","","01.7.15.02-0082","т","abc",0.0007,""]);
+          eq(badKperText.mismatch, true, "текстовый Кпер. при коде ФГИС");
+          eq(badKperText.col, 11, "указывает на колонку 11");
+        });
+
+        // 4. Исключения МДМ 34925 и 68332
+        test("Исключения МДМ", "Коды 34925 и 68332 сохраняют исходный Кпер.", () => {
+          const mtrioMap = new Map([[34925, { name: "Труба БНТ", unit: "шт" }], [68332, { name: "Материал", unit: "шт" }]]);
+          const activeMap = new Map([
+            [34925, { fgisCode: "24.2.05.01-0001", fgisName: "Труба", fgisUnit: "м", coef: 999 }],
+            [68332, { fgisCode: "01.1.01.01-0001", fgisName: "Мат", fgisUnit: "шт", coef: 888 }]
+          ]);
+          const row1 = ["1.1","Труба БНТ","",34925,"","шт",0.5,"","","24.2.05.01-0001","м",0.25316455,1.975,""];
+          const row2 = ["1.2","Материал","",68332,"","шт",2,"","","01.1.01.01-0001","шт",1.5,1.333,""];
+          const ctx = { hasDicts: true, mtrioMap, activeMap, expiredCodes: new Set(), fgisStatusByCode: new Map(), toLower: true };
+          SpecGeneratorModule.syncItemWithDictionaries(row1, ctx);
+          SpecGeneratorModule.syncItemWithDictionaries(row2, ctx);
+          eq(row1[11], 0.25316455, "coef 34925");
+          eq(row1[12], 1.975, "qtyKper 34925");
+          eq(row2[11], 1.5, "coef 68332");
+          eq(row2[12], 1.333, "qtyKper 68332");
+        });
+
+        // 5. Парсинг дат и статусы ФСБЦ
+        test("Даты ФСБЦ", "Разделение пустых, битых, инверсии, будущих, истёкших и конфликтов", () => {
+          eq(Utils.parseExcelDateInfo("").status, "empty");
+          eq(Utils.parseExcelDateInfo("-").status, "empty");
+          eq(Utils.parseExcelDateInfo("15.05.2026").status, "ok");
+          eq(Utils.parseExcelDateInfo("31.02.2025").status, "invalid", "31 февраля должно быть invalid");
+          eq(Utils.parseExcelDateInfo("дата уточн.").status, "invalid", "текстовая дата");
+
+          const target = Date.UTC(2026, 5, 1); // 01.06.2026
+          const rows = [
+            { origIdx: 1, codeInt: 1, fgisCode: "A1", startMs: Date.UTC(2025, 0, 1), endMs: Date.UTC(2026, 11, 31), startStatus: "ok", endStatus: "ok" },
+            { origIdx: 2, codeInt: 2, fgisCode: "E1", startMs: Date.UTC(2024, 0, 1), endMs: Date.UTC(2025, 11, 31), startStatus: "ok", endStatus: "ok" },
+            { origIdx: 3, codeInt: 3, fgisCode: "F1", startMs: Date.UTC(2027, 0, 1), endMs: null, startStatus: "ok", endStatus: "empty" },
+            { origIdx: 4, codeInt: 4, fgisCode: "B1", startMs: null, endMs: null, startStatus: "invalid", endStatus: "empty" },
+            { origIdx: 5, codeInt: 5, fgisCode: "I1", startMs: Date.UTC(2026, 11, 1), endMs: Date.UTC(2026, 0, 1), startStatus: "ok", endStatus: "ok" },
+            { origIdx: 6, codeInt: 6, fgisCode: "C1", startMs: Date.UTC(2026, 0, 1), endMs: null, startStatus: "ok", endStatus: "empty" },
+            { origIdx: 7, codeInt: 6, fgisCode: "C2", startMs: Date.UTC(2026, 2, 1), endMs: null, startStatus: "ok", endStatus: "empty" }
+          ];
+          const res = DictionaryModule.buildActiveFgisLookup(rows, target);
+          eq(res.activeMap.get(1).fgisCode, "A1", "активный");
+          eq(res.expiredCodes.has(2), true, "истёкший");
+          eq(res.futureCodes.has(3), true, "будущий");
+          eq(res.expiredCodes.has(3), false, "будущий НЕ должен попадать в expired");
+          eq(res.invalidDateCodes.has(4), true, "некорректная дата");
+          eq(res.invalidDateCodes.has(5), true, "инверсия дат");
+          eq(res.conflictCodes.has(6), true, "конфликт активных записей");
+          eq(res.activeMap.get(6).fgisCode, "C2", "выбрана более поздняя дата начала");
+          eq(res.fgisStatusByCode.has(999), false, "отсутствующий код");
+        });
+
+        // 6. Дубли МДМ в МТРиО (побеждает последняя строка)
+        test("Дубли МТРиО", "Выявление полных и конфликтующих дублей МДМ", () => {
+          const mockRows = [
+            ["Код", "Наименование", "Ед."],
+            ["0000100", "Болт М10", "ШТ"],
+            ["100", "Болт М10", "шт"],
+            ["200", "Гайка М10", "шт"],
+            ["200", "Гайка М12", "шт"]
+          ];
+          const parsed = DictionaryModule.tryDetectMtrioOnSheet(mockRows, "test.xlsx", "Лист1");
+          eq(parsed.map.size, 2, "уникальных кодов");
+          eq(parsed.map.get(200).name, "Гайка М12", "побеждает последняя строка");
+          eq(parsed.dupInfo.dupCount, 2, "всего дублей");
+          eq(parsed.dupInfo.exactDupCount, 1, "полный дубль");
+          eq(parsed.dupInfo.conflictDupCount, 1, "конфликтующий дубль");
+        });
+
+        // 7. Единая логика сравнения полей (isChanged и diffSpecCells)
+        test("Сравнение полей", "Регистр, пробелы в единицах, числа и реальные отличия", () => {
+          eq(Utils.areSpecValuesEqual("unit", "ШТ", "шт"), true);
+          eq(Utils.areSpecValuesEqual("unit", "1000 М", "1000м"), true);
+          eq(Utils.areSpecValuesEqual("num", 1, "1,0"), true);
+          eq(Utils.areSpecValuesEqual("num", "", "-"), true);
+          eq(Utils.areSpecValuesEqual("num", 0.13832, 0.138), false);
+          eq(Utils.areSpecValuesEqual("text", "ОТСУТСТВУЕТ", "отсутствует"), true);
+          eq(Utils.areSpecValuesEqual("text", "21.1.07.02-0057", "ОТСУТСТВУЕТ"), false);
+          const before = ["1.1","Кабель","","1","","М",10,"","К1","01","1000 М",1000,0.01,""];
+          const after  = ["2.1","кабель","","1","","м",10,"","к1","01","1000м",1000,0.01,""];
+          eq(SpecGeneratorModule.diffSpecCells(before, after, "build").length, 0, "оформление не считается изменением");
+        });
+
+        // 8. Отделение типа/марки от наименования МТРиО
+        test("stripTypeFromName", "Отделение типа/марки (гомоглифы и скобки)", () => {
+          eq(Utils.stripTypeFromName("Кабель силовой АСБл 3x120-10", "АСБл 3х120-10"), "Кабель силовой");
+          eq(Utils.stripTypeFromName("Болт шестигранный (ГОСТ 7798-70)", "ГОСТ 7798-70"), "Болт шестигранный");
+        });
+
+        const passed = results.filter(r => r.ok).length;
+        const failed = results.length - passed;
+        return { passed, failed, total: results.length, results };
+      }
+    };
+    window.runSelfTests = () => SelfTestModule.runAll();
+
+    /* =========================================================================
      * ИНИЦИАЛИЗАЦИЯ И ПРИВЯЗКА СОБЫТИЙ
      * ========================================================================= */
     (async function bootstrap() {
+      StorageModule.onError = (msg) => UIModule.showStorageWarning(msg);
       UIModule.initTheme();
       UIModule.initSettings();
 
@@ -4221,7 +5249,9 @@
         state.mtrioMap = new Map(cachedMtrio.entries);
         state.mtrioMeta = {
           fileName: cachedMtrio.fileName,
+          sheetName: cachedMtrio.sheetName || "",
           count: state.mtrioMap.size,
+          dupInfo: cachedMtrio.dupInfo || null,
           expiresAt: cachedMtrio.expiresAt
         };
       }
@@ -4229,7 +5259,9 @@
         state.fgisRows = cachedFgis.rows;
         state.fgisMeta = {
           fileName: cachedFgis.fileName,
+          sheetName: cachedFgis.sheetName || "",
           count: state.fgisRows.length,
+          dateIssues: cachedFgis.dateIssues || null,
           expiresAt: cachedFgis.expiresAt
         };
       }
@@ -4264,15 +5296,39 @@
         UIModule.persistSettings();
       });
 
+      // Закрытие уведомления хранилища и запуск автотестов
+      $("btnCloseStorageAlert").addEventListener("click", () => UIModule.clearStorageWarning());
+
+      const executeAndRenderSelfTests = () => {
+        const report = SelfTestModule.runAll();
+        const sumEl = $("selfTestSummary");
+        sumEl.className = "test-summary-bar " + (report.failed === 0 ? "ok" : "fail");
+        sumEl.textContent = `Пройдено: ${report.passed} из ${report.total}` + (report.failed > 0 ? ` • Ошибок: ${report.failed}` : " • Все правила отработали корректно");
+        $("selfTestBody").innerHTML = report.results.map(r => `
+          <tr>
+            <td><span class="badge-status ${r.ok ? "st-ok" : "st-missing"}">${r.ok ? "OK" : "FAIL"}</span></td>
+            <td><strong>${Utils.escapeHtml(r.group)}</strong></td>
+            <td>${Utils.escapeHtml(r.name)}${r.ok ? "" : `<br><span style="color:var(--danger-text);font-size:11.5px;">${Utils.escapeHtml(r.error)}</span>`}</td>
+          </tr>
+        `).join("");
+        $("selfTestModal").classList.remove("hidden");
+      };
+      $("btnRunSelfTests").addEventListener("click", executeAndRenderSelfTests);
+      $("btnRerunSelfTests").addEventListener("click", executeAndRenderSelfTests);
+      $("btnCloseSelfTests").addEventListener("click", () => $("selfTestModal").classList.add("hidden"));
+
       // Очистка кэша справочников
       $("btnClearCache").addEventListener("click", async () => {
-        await StorageModule.clearDicts();
+        const ok = await StorageModule.clearDicts();
         state.mtrioMap = null;
         state.mtrioMeta = null;
         state.fgisRows = null;
         state.fgisMeta = null;
         UIModule.renderAllControls();
-        UIModule.showStatus("Кэш справочников МТРиО и ФГИС очищен.", "info");
+        UIModule.showStatus(
+          ok ? "Кэш справочников МТРиО и ФГИС очищен." : "Кэш в текущей сессии сброшен, но очистить IndexedDB не удалось.",
+          ok ? "info" : "warn"
+        );
       });
 
       // Единое окно загрузки
