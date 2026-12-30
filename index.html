@@ -1,0 +1,1616 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Сравнение версий спецификации (в.1 ↔ в.2)</title>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --primary: #1e3a8a;
+      --primary-hover: #1d4ed8;
+      --accent: #2563eb;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      --changed-row: #fff8db;
+      --changed-cell: #ffe066;
+      --added-row: #e0f2fe;
+      --deleted-row: #fee2e2;
+      --input-bg: #f8fafc;
+      --header-row: #f1f5f9;
+      --warn-bg: #fffbeb;
+      --warn-border: #f59e0b;
+      --warn-text: #92400e;
+    }
+
+    body.dark {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: #334155;
+      --primary: #3b82f6;
+      --primary-hover: #60a5fa;
+      --accent: #60a5fa;
+      --shadow: 0 4px 20px rgba(0, 0, 0, 0.35);
+      --changed-row: rgba(255, 192, 0, 0.16);
+      --changed-cell: rgba(255, 192, 0, 0.38);
+      --added-row: rgba(56, 189, 248, 0.18);
+      --deleted-row: rgba(248, 113, 113, 0.18);
+      --input-bg: #0f172a;
+      --header-row: #0f172a;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --warn-border: #d97706;
+      --warn-text: #fcd34d;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .container {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 20px;
+      margin-bottom: 18px;
+    }
+
+    .header-top {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .app-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      padding: 4px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+    .app-icon svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .app-title h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .app-title p {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: 9px;
+      padding: 9px 14px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      cursor: pointer;
+      transition: 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover:not(:disabled) {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    button.btn-success {
+      background: #059669;
+      border-color: #059669;
+      color: #fff;
+    }
+    button.btn-success:hover:not(:disabled) {
+      background: #047857;
+      color: #fff;
+    }
+    button.btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    button.btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+      color: #fff;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+    @media (max-width: 960px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .upload-card {
+      border: 2px dashed var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      background: var(--card);
+      transition: 0.2s;
+    }
+    .upload-card.dragover {
+      border-color: var(--accent);
+      background: rgba(37, 99, 235, 0.05);
+    }
+    .upload-card.loaded {
+      border-style: solid;
+      border-color: #10b981;
+    }
+    .upload-card.invalid {
+      border-color: #ef4444;
+    }
+
+    .upload-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .upload-head h2 {
+      margin: 0;
+      font-size: 16px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .badge.ok {
+      background: rgba(16, 185, 129, 0.14);
+      color: #059669;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+    .badge.err {
+      background: rgba(239, 68, 68, 0.14);
+      color: #dc2626;
+      border-color: rgba(239, 68, 68, 0.35);
+    }
+
+    .dropzone {
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      cursor: pointer;
+      background: var(--input-bg);
+      margin-bottom: 12px;
+    }
+    .dropzone:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .file-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+    .file-meta b { color: var(--text); }
+    .file-error {
+      font-size: 12px;
+      color: #dc2626;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+
+    .settings-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .field label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+    .field input {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--text);
+      font-size: 12px;
+      font-family: inherit;
+    }
+
+    .preview-wrap {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+      max-height: 185px;
+    }
+    .preview-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 11px;
+      white-space: nowrap;
+    }
+    .preview-table th, .preview-table td {
+      border: 1px solid var(--border);
+      padding: 4px 6px;
+      text-align: left;
+      max-width: 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .preview-table th {
+      background: var(--header-row);
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    @media (max-width: 960px) {
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .stat-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      background: var(--input-bg);
+      cursor: pointer;
+      transition: 0.15s;
+      text-align: left;
+    }
+    .stat-card:hover {
+      border-color: var(--accent);
+    }
+    .stat-card.active {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
+      background: var(--card);
+    }
+    .stat-label {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .stat-val {
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .warnings-box {
+      border: 1px solid var(--warn-border);
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      font-size: 12.5px;
+    }
+    .warnings-box strong {
+      display: block;
+      margin-bottom: 6px;
+    }
+    .warnings-box ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+    .warnings-box li {
+      margin-bottom: 3px;
+    }
+
+    .filters-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .search-input {
+      flex: 1 1 280px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--text);
+      font-size: 13px;
+      font-family: inherit;
+    }
+    .check-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .tab-btn {
+      padding: 7px 12px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+    .tab-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .table-wrap {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow-x: auto;
+      overflow-y: auto;
+      max-height: 68vh;
+    }
+    table.diff-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    table.diff-table th, table.diff-table td {
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+      vertical-align: top;
+      text-align: left;
+    }
+    table.diff-table th {
+      background: var(--header-row);
+      font-weight: 600;
+      white-space: nowrap;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      box-shadow: inset 0 -1px 0 var(--border);
+    }
+    tr.status-changed td { background: var(--changed-row); }
+    tr.status-changed td.cell-diff {
+      background: var(--changed-cell);
+      font-weight: 600;
+    }
+    tr.status-added td { background: var(--added-row); }
+    tr.status-deleted td { background: var(--deleted-row); }
+
+    .old-val {
+      display: block;
+      font-size: 10.5px;
+      color: var(--muted);
+      text-decoration: line-through;
+      margin-bottom: 2px;
+    }
+
+    .download-status {
+      font-size: 12px;
+      color: var(--muted);
+      margin-left: 6px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #0f172a;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.25);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: 0.2s;
+      z-index: 999;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    .footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 10px;
+      padding-bottom: 20px;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <div class="header-top">
+        <div class="app-icon" title="Сравнение версий спецификации">
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="6" y="8" width="24" height="36" rx="4" fill="#EFF6FF" stroke="#1E3A8A" stroke-width="3"/>
+            <line x1="11" y1="18" x2="25" y2="18" stroke="#1E3A8A" stroke-width="2.5" stroke-linecap="round"/>
+            <line x1="11" y1="25" x2="25" y2="25" stroke="#93C5FD" stroke-width="2.5" stroke-linecap="round"/>
+            <line x1="11" y1="32" x2="22" y2="32" stroke="#93C5FD" stroke-width="2.5" stroke-linecap="round"/>
+            <rect x="34" y="20" width="24" height="36" rx="4" fill="#ECFDF5" stroke="#059669" stroke-width="3"/>
+            <line x1="39" y1="30" x2="53" y2="30" stroke="#059669" stroke-width="2.5" stroke-linecap="round"/>
+            <line x1="39" y1="37" x2="53" y2="37" stroke="#6EE7B7" stroke-width="2.5" stroke-linecap="round"/>
+            <line x1="39" y1="44" x2="50" y2="44" stroke="#6EE7B7" stroke-width="2.5" stroke-linecap="round"/>
+            <circle cx="32" cy="32" r="10" fill="#FFC000" stroke="#FFFFFF" stroke-width="2.5"/>
+            <path d="M27 30H35M35 30L32.5 27.5M37 34H29M29 34L31.5 36.5" stroke="#0F172A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="app-title">
+          <h1>Сравнение версий спецификации: в.1 ↔ в.2</h1>
+          <p>Сопоставление по Код МДМ с учётом дубликатов • Строгое сравнение • Все вычисления локально в браузере</p>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button type="button" class="btn-success" id="btnDownloadV2" disabled>Скачать</button>
+        <button type="button" class="btn-primary" id="btnDownloadDozayavka" disabled>Дозаявка</button>
+        <button type="button" id="btnTheme">🌙 Тёмная тема</button>
+        <span class="download-status" id="downloadStatus"></span>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-bottom: 18px;">
+      <!-- File 1 -->
+      <div class="upload-card" id="card1">
+        <div class="upload-head">
+          <h2>1. Версия 1 (базовая — в.1.xlsx)</h2>
+          <span class="badge" id="badge1">Ожидание файла</span>
+        </div>
+        <input type="file" id="input1" accept=".xlsx" class="hidden" />
+        <div class="dropzone" id="drop1">
+          Перетащите файл <b>в.1.xlsx</b> сюда или <b>нажмите для выбора</b>
+        </div>
+        <div class="file-meta" id="meta1">Файл не загружен</div>
+        <div class="file-error hidden" id="err1"></div>
+        <div class="settings-row">
+          <div class="field">
+            <label>Лист</label>
+            <input type="text" id="sheet1" value="Лист1" />
+          </div>
+          <div class="field">
+            <label>Шапка (строка)</label>
+            <input type="number" id="header1" value="1" min="1" />
+          </div>
+          <div class="field">
+            <label>Поз. (столбец)</label>
+            <input type="text" id="colPos1" value="A" />
+          </div>
+          <div class="field">
+            <label>Код МДМ</label>
+            <input type="text" id="colMdm1" value="D" />
+          </div>
+        </div>
+        <div class="preview-wrap" id="preview1"></div>
+      </div>
+
+      <!-- File 2 -->
+      <div class="upload-card" id="card2">
+        <div class="upload-head">
+          <h2>2. Версия 2 (новая — в.2.xlsx)</h2>
+          <span class="badge" id="badge2">Ожидание файла</span>
+        </div>
+        <input type="file" id="input2" accept=".xlsx" class="hidden" />
+        <div class="dropzone" id="drop2">
+          Перетащите файл <b>в.2.xlsx</b> сюда или <b>нажмите для выбора</b>
+        </div>
+        <div class="file-meta" id="meta2">Файл не загружен</div>
+        <div class="file-error hidden" id="err2"></div>
+        <div class="settings-row">
+          <div class="field">
+            <label>Лист</label>
+            <input type="text" id="sheet2" value="Лист1" />
+          </div>
+          <div class="field">
+            <label>Шапка (строка)</label>
+            <input type="number" id="header2" value="1" min="1" />
+          </div>
+          <div class="field">
+            <label>Поз. (столбец)</label>
+            <input type="text" id="colPos2" value="A" />
+          </div>
+          <div class="field">
+            <label>Код МДМ</label>
+            <input type="text" id="colMdm2" value="D" />
+          </div>
+        </div>
+        <div class="preview-wrap" id="preview2"></div>
+      </div>
+    </div>
+
+    <div class="card hidden" id="resultsCard">
+      <div class="stats-grid" id="statsGrid"></div>
+
+      <div class="warnings-box hidden" id="warningsBox">
+        <strong>Предупреждения и контроль дозаявки:</strong>
+        <ul id="warningsList"></ul>
+      </div>
+
+      <div class="tabs" id="tabsBar">
+        <button type="button" class="tab-btn active" data-tab="all">Все строки</button>
+        <button type="button" class="tab-btn" data-tab="changed">Изменено</button>
+        <button type="button" class="tab-btn" data-tab="added">Добавлено</button>
+        <button type="button" class="tab-btn" data-tab="deleted">Удалено</button>
+      </div>
+
+      <div class="filters-bar">
+        <input type="text" class="search-input" id="searchInput" placeholder="🔍 Поиск по Поз., Код МДМ, наименованию или тексту разницы..." />
+        <label class="check-label">
+          <input type="checkbox" id="chkHideSame" />
+          Скрыть строки без изменений
+        </label>
+        <label class="check-label">
+          <input type="checkbox" id="chkShowDelta" checked />
+          Показать дельту для чисел (Количество, Кол-во с Кпер.)
+        </label>
+        <span class="badge" id="shownCount">Показано: 0</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="diff-table">
+          <thead>
+            <tr>
+              <th>Поз.</th>
+              <th>Наименование</th>
+              <th>Код МДМ</th>
+              <th>Кол-во</th>
+              <th>Масса 1 ед.</th>
+              <th>Наим. кода заказа</th>
+              <th>Код ресурса (ФГИС)</th>
+              <th>Ед. изм. (ФГИС)</th>
+              <th>Коэф. перевода</th>
+              <th>Кол-во с Кпер.</th>
+              <th>Примечание</th>
+              <th>Изменения (в.1 → в.2)</th>
+            </tr>
+          </thead>
+          <tbody id="diffBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="footer">
+      Сравнение версий спецификации (в.1 ↔ в.2) • Все данные обрабатываются локально в браузере
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const COMPARE_COLS = [
+      { idx: 7, letter: 'G', label: 'Количество', numeric: true, showDelta: true },
+      { idx: 8, letter: 'H', label: 'Масса 1 ед., кг.', numeric: false, showDelta: false },
+      { idx: 9, letter: 'I', label: 'Наименование кода заказа', numeric: false, showDelta: false },
+      { idx: 10, letter: 'J', label: 'Код ресурса (ФГИС)', numeric: false, showDelta: false },
+      { idx: 11, letter: 'K', label: 'Ед. измерения (ФГИС)', numeric: false, showDelta: false },
+      { idx: 12, letter: 'L', label: 'Коэф. Перевода', numeric: true, showDelta: false },
+      { idx: 13, letter: 'M', label: 'Кол-во с Кпер.', numeric: true, showDelta: true },
+      { idx: 14, letter: 'N', label: 'Примечание', numeric: false, showDelta: false }
+    ];
+
+    const DELTA_ZERO_TOL = 1e-9;
+    const FLOAT_CLEAN_TOL = 1e-12;
+
+    const state = {
+      wb1: null,
+      wb2: null,
+      buffer2: null,
+      fileName1: '',
+      fileName2: '',
+      parsed1: null,
+      parsed2: null,
+      results: [],
+      deletedRows: [],
+      warnings: [],
+      activeTab: 'all'
+    };
+
+    const $ = id => document.getElementById(id);
+
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove('show'), 3200);
+    }
+
+    function setDownloadStatus(msg) {
+      const el = $('downloadStatus');
+      if (el) el.textContent = msg || '';
+    }
+
+    function setFileError(num, msg) {
+      const errEl = $(`err${num}`);
+      const cardEl = $(`card${num}`);
+      const badgeEl = $(`badge${num}`);
+      if (msg) {
+        errEl.textContent = msg;
+        errEl.classList.remove('hidden');
+        cardEl.classList.add('invalid');
+        badgeEl.textContent = 'Ошибка настроек';
+        badgeEl.classList.remove('ok');
+        badgeEl.classList.add('err');
+      } else {
+        errEl.textContent = '';
+        errEl.classList.add('hidden');
+        cardEl.classList.remove('invalid');
+        badgeEl.classList.remove('err');
+        if (num === 1 ? state.wb1 : state.wb2) {
+          badgeEl.textContent = 'Загружен';
+          badgeEl.classList.add('ok');
+        }
+      }
+    }
+
+    function parseColLetter(letter) {
+      const s = String(letter || '').trim().toUpperCase();
+      if (!/^[A-Z]{1,3}$/.test(s)) return null;
+      let idx = 0;
+      for (let i = 0; i < s.length; i++) {
+        idx = idx * 26 + (s.charCodeAt(i) - 64);
+      }
+      return idx >= 1 ? idx : null;
+    }
+
+    function cleanFloatNumber(n) {
+      if (!Number.isFinite(n)) return n;
+      const rounded = Number(n.toPrecision(12));
+      return Math.abs(rounded) < FLOAT_CLEAN_TOL ? 0 : rounded;
+    }
+
+    function cleanFloatString(n) {
+      if (!Number.isFinite(n)) return String(n);
+      const rounded = cleanFloatNumber(n);
+      let s = String(rounded);
+      if (s.includes('e') || s.includes('E')) {
+        s = s.replace(/(\.\d*?[1-9])0+(e[+-]?\d+)$/i, '$1$2')
+             .replace(/\.0+(e[+-]?\d+)$/i, '$1');
+      } else if (s.includes('.')) {
+        s = s.replace(/\.?0+$/, '');
+      }
+      return s === '-0' ? '0' : s;
+    }
+
+    function unwrapCellValue(val) {
+      if (val === null || val === undefined) return '';
+      if (typeof val === 'object') {
+        if ('result' in val && val.result !== undefined && val.result !== null) {
+          return val.result;
+        }
+        if (Array.isArray(val.richText)) {
+          return val.richText.map(t => t.text || '').join('');
+        }
+        if ('text' in val && val.text !== undefined) {
+          return val.text;
+        }
+        if (val instanceof Date) {
+          return val.toISOString().slice(0, 10);
+        }
+        if ('error' in val) {
+          return String(val.error);
+        }
+        return '';
+      }
+      return val;
+    }
+
+    function normalizeText(str) {
+      return String(str || '')
+        .replace(/[\t\r\n]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function normalizeDisplay(raw) {
+      const v = unwrapCellValue(raw);
+      if (v === null || v === undefined) return '';
+      if (typeof v === 'number') {
+        return cleanFloatString(v);
+      }
+      return normalizeText(v);
+    }
+
+    function parseStrictNumber(val) {
+      const s = normalizeDisplay(val).replace(/\s+/g, '').replace(',', '.');
+      if (s === '' || s === '-') return null;
+      if (!/^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(s)) return null;
+      const n = Number(s);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function strictEqual(aRaw, bRaw) {
+      const a = normalizeDisplay(aRaw);
+      const b = normalizeDisplay(bRaw);
+      if (a === b) return true;
+      const na = parseStrictNumber(a);
+      const nb = parseStrictNumber(b);
+      if (na !== null && nb !== null) {
+        return cleanFloatString(na) === cleanFloatString(nb);
+      }
+      return false;
+    }
+
+    function formatDelta(aRaw, bRaw) {
+      const na = parseStrictNumber(aRaw);
+      const nb = parseStrictNumber(bRaw);
+      if (na === null || nb === null) return '';
+      const diff = cleanFloatNumber(nb - na);
+      if (Math.abs(diff) <= DELTA_ZERO_TOL) return '';
+      const formatted = cleanFloatString(Math.abs(diff));
+      return diff > 0 ? `+${formatted}` : `-${formatted}`;
+    }
+
+    function findSheetStrict(wb, name) {
+      if (!wb) return { ws: null, error: 'Книга не загружена' };
+      const trimmed = String(name || '').trim();
+      if (!trimmed) {
+        return { ws: null, error: 'Укажите название листа' };
+      }
+      const found = wb.worksheets.find(ws => ws.name.trim().toLowerCase() === trimmed.toLowerCase());
+      if (!found) {
+        const available = wb.worksheets.map(w => w.name).join(', ');
+        return { ws: null, error: `Лист "${trimmed}" не найден. Доступные: ${available}` };
+      }
+      return { ws: found, error: null };
+    }
+
+    function parseWorksheet(wb, sheetName, headerRowNum, colPosLetter, colMdmLetter) {
+      const sheetRes = findSheetStrict(wb, sheetName);
+      if (!sheetRes.ws) {
+        return { ok: false, error: sheetRes.error, sheetName: sheetName || '—', rows: [], skipped: 0, preview: [] };
+      }
+      const ws = sheetRes.ws;
+
+      const headerRow = Number(headerRowNum);
+      if (!Number.isInteger(headerRow) || headerRow < 1 || headerRow > Math.max(1, ws.rowCount)) {
+        return {
+          ok: false,
+          error: `Некорректный номер строки шапки (${headerRowNum}). Допустимо: 1..${Math.max(1, ws.rowCount)}`,
+          sheetName: ws.name,
+          rows: [],
+          skipped: 0,
+          preview: []
+        };
+      }
+
+      const posIdx = parseColLetter(colPosLetter);
+      if (!posIdx) {
+        return { ok: false, error: `Некорректный столбец Поз.: "${colPosLetter}"`, sheetName: ws.name, rows: [], skipped: 0, preview: [] };
+      }
+
+      const mdmIdx = parseColLetter(colMdmLetter);
+      if (!mdmIdx) {
+        return { ok: false, error: `Некорректный столбец Код МДМ: "${colMdmLetter}"`, sheetName: ws.name, rows: [], skipped: 0, preview: [] };
+      }
+
+      const rows = [];
+      let skipped = 0;
+      const preview = [];
+
+      for (let r = 1; r <= Math.min(ws.rowCount, headerRow + 5); r++) {
+        const row = ws.getRow(r);
+        const vals = [];
+        for (let c = 1; c <= 14; c++) {
+          vals.push(normalizeDisplay(row.getCell(c).value));
+        }
+        preview.push({ rowNum: r, vals });
+      }
+
+      for (let r = headerRow + 1; r <= ws.rowCount; r++) {
+        const row = ws.getRow(r);
+        const mdm = normalizeDisplay(row.getCell(mdmIdx).value);
+        if (!mdm) {
+          const hasAny = normalizeDisplay(row.getCell(2).value) || normalizeDisplay(row.getCell(1).value);
+          if (hasAny) skipped++;
+          continue;
+        }
+        const pos = normalizeDisplay(row.getCell(posIdx).value);
+        const name = normalizeDisplay(row.getCell(2).value);
+        const cells = {};
+        COMPARE_COLS.forEach(col => {
+          cells[col.letter] = normalizeDisplay(row.getCell(col.idx).value);
+        });
+        rows.push({ rowNum: r, pos, name, mdm, cells });
+      }
+
+      return { ok: true, error: null, sheetName: ws.name, headerRow, posIdx, mdmIdx, rows, skipped, preview };
+    }
+
+    function escapeHtml(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderPreview(containerId, parsed) {
+      const el = $(containerId);
+      if (!parsed || !parsed.preview || !parsed.preview.length) {
+        el.innerHTML = '';
+        return;
+      }
+      const cols = ['A','B','C','D','E','F','G','H','I','J','K','L','M','N'];
+      let html = '<table class="preview-table"><thead><tr><th>#</th>' +
+        cols.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+      parsed.preview.forEach(p => {
+        html += `<tr><td>${p.rowNum}</td>` +
+          p.vals.map(v => `<td title="${escapeHtml(v)}">${escapeHtml(v)}</td>`).join('') +
+          '</tr>';
+      });
+      html += '</tbody></table>';
+      el.innerHTML = html;
+    }
+
+    async function handleFileLoad(num, file) {
+      if (!file) return;
+      setDownloadStatus('Чтение файла...');
+      try {
+        const buffer = await file.arrayBuffer();
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(buffer);
+
+        if (num === 1) {
+          state.wb1 = wb;
+          state.fileName1 = file.name;
+          $('card1').classList.add('loaded');
+        } else {
+          state.wb2 = wb;
+          state.buffer2 = buffer;
+          state.fileName2 = file.name;
+          $('card2').classList.add('loaded');
+        }
+
+        // Если текущий лист не найден, подставляем первый лист только при первичной загрузке, но не скрываем ошибку при ручном вводе
+        const currentSheet = $(`sheet${num}`).value.trim();
+        if (!findSheetStrict(wb, currentSheet).ws && wb.worksheets.length) {
+          const defaultWs = wb.worksheets.find(w => w.name.trim().toLowerCase() === 'лист1') || wb.worksheets[0];
+          $(`sheet${num}`).value = defaultWs.name;
+        }
+
+        reparseFile(num);
+        if (state.parsed1 && state.parsed1.ok && state.parsed2 && state.parsed2.ok) {
+          runComparison();
+        } else {
+          $('btnDownloadV2').disabled = true;
+          $('btnDownloadDozayavka').disabled = true;
+        }
+        setDownloadStatus('');
+      } catch (err) {
+        console.error(err);
+        setFileError(num, 'Не удалось прочитать файл .xlsx');
+        setDownloadStatus('');
+        showToast('Ошибка чтения файла .xlsx');
+      }
+    }
+
+    function reparseFile(num) {
+      const wb = num === 1 ? state.wb1 : state.wb2;
+      if (!wb) return;
+      const parsed = parseWorksheet(
+        wb,
+        $(`sheet${num}`).value,
+        $(`header${num}`).value,
+        $(`colPos${num}`).value,
+        $(`colMdm${num}`).value
+      );
+      if (num === 1) state.parsed1 = parsed;
+      else state.parsed2 = parsed;
+
+      const fname = num === 1 ? state.fileName1 : state.fileName2;
+      if (!parsed.ok) {
+        setFileError(num, parsed.error);
+        $(`meta${num}`).innerHTML = `Файл: <b>${escapeHtml(fname)}</b> • Проверка не пройдена`;
+        renderPreview(`preview${num}`, null);
+        return;
+      }
+
+      setFileError(num, null);
+      $(`meta${num}`).innerHTML =
+        `Файл: <b>${escapeHtml(fname)}</b> • Лист: <b>${escapeHtml(parsed.sheetName)}</b> • Строк с Код МДМ: <b>${parsed.rows.length}</b> • Пропущено разделов: <b>${parsed.skipped}</b>`;
+      renderPreview(`preview${num}`, parsed);
+    }
+
+    function buildDiffText(diffs, showDelta) {
+      const parts = [];
+      diffs.forEach(d => {
+        const deltaStr = (showDelta && d.showDelta && d.delta) ? ` (${d.delta})` : '';
+        const oldVal = d.oldVal === '' ? 'пусто' : d.oldVal;
+        const newVal = d.newVal === '' ? 'пусто' : d.newVal;
+        parts.push(`${d.label}: ${oldVal} → ${newVal}${deltaStr}`);
+      });
+      return parts.join('; ');
+    }
+
+    function runComparison() {
+      if (!state.parsed1 || !state.parsed1.ok || !state.parsed2 || !state.parsed2.ok) return;
+      const list1 = state.parsed1.rows;
+      const list2 = state.parsed2.rows;
+
+      const used1 = new Set();
+      const used2 = new Set();
+      const matchMap = new Map();
+
+      // 1. Точное совпадение (Код МДМ + Поз.)
+      const byMdmPos1 = new Map();
+      list1.forEach((r, i) => {
+        const key = `${r.mdm}||${r.pos}`;
+        if (!byMdmPos1.has(key)) byMdmPos1.set(key, []);
+        byMdmPos1.get(key).push(i);
+      });
+      list2.forEach((r, j) => {
+        const key = `${r.mdm}||${r.pos}`;
+        const queue = byMdmPos1.get(key);
+        if (queue && queue.length) {
+          const i = queue.shift();
+          used1.add(i);
+          used2.add(j);
+          matchMap.set(j, i);
+        }
+      });
+
+      // 2. Для оставшихся: сопоставляем только при совпадении количества (G),
+      // чтобы новые строки при росте числа строк по МДМ не перехватывали чужие старые позиции с минусом
+      const byMdm1 = new Map();
+      list1.forEach((r, i) => {
+        if (used1.has(i)) return;
+        if (!byMdm1.has(r.mdm)) byMdm1.set(r.mdm, []);
+        byMdm1.get(r.mdm).push(i);
+      });
+      list2.forEach((r, j) => {
+        if (used2.has(j)) return;
+        const queue = byMdm1.get(r.mdm);
+        if (queue && queue.length) {
+          const exactGIdx = queue.findIndex(i => strictEqual(list1[i].cells.G, r.cells.G));
+          if (exactGIdx !== -1) {
+            const i = queue.splice(exactGIdx, 1)[0];
+            used1.add(i);
+            used2.add(j);
+            matchMap.set(j, i);
+          }
+        }
+      });
+
+      const results = [];
+      list2.forEach((r2, j) => {
+        if (!matchMap.has(j)) {
+          results.push({
+            status: 'added',
+            rowNum: r2.rowNum,
+            pos: r2.pos,
+            name: r2.name,
+            mdm: r2.mdm,
+            cells: r2.cells,
+            oldCells: null,
+            diffs: []
+          });
+          return;
+        }
+        const r1 = list1[matchMap.get(j)];
+        const diffs = [];
+        COMPARE_COLS.forEach(col => {
+          const v1 = r1.cells[col.letter];
+          const v2 = r2.cells[col.letter];
+          if (!strictEqual(v1, v2)) {
+            diffs.push({
+              letter: col.letter,
+              label: col.label,
+              oldVal: v1,
+              newVal: v2,
+              showDelta: col.showDelta,
+              delta: (col.numeric && col.showDelta) ? formatDelta(v1, v2) : ''
+            });
+          }
+        });
+        results.push({
+          status: diffs.length > 0 ? 'changed' : 'same',
+          rowNum: r2.rowNum,
+          pos: r2.pos,
+          name: r2.name,
+          mdm: r2.mdm,
+          cells: r2.cells,
+          oldCells: r1.cells,
+          diffs
+        });
+      });
+
+      const deletedRows = [];
+      list1.forEach((r1, i) => {
+        if (!used1.has(i)) {
+          deletedRows.push({
+            status: 'deleted',
+            rowNum: r1.rowNum,
+            pos: r1.pos,
+            name: r1.name,
+            mdm: r1.mdm,
+            cells: r1.cells,
+            oldCells: null,
+            diffs: []
+          });
+        }
+      });
+
+      state.results = results;
+      state.deletedRows = deletedRows;
+
+      const dozPlan = computeDozayavkaPlan();
+      state.warnings = dozPlan.warnings;
+
+      $('btnDownloadV2').disabled = false;
+      $('btnDownloadDozayavka').disabled = false;
+      $('resultsCard').classList.remove('hidden');
+
+      renderStats();
+      renderWarnings();
+      renderTable();
+      showToast('Сравнение выполнено');
+    }
+
+    function renderWarnings() {
+      const box = $('warningsBox');
+      const list = $('warningsList');
+      if (!state.warnings || !state.warnings.length) {
+        box.classList.add('hidden');
+        list.innerHTML = '';
+        return;
+      }
+      list.innerHTML = state.warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('');
+      box.classList.remove('hidden');
+    }
+
+    function computeDozayavkaPlan() {
+      const list1 = state.parsed1 ? state.parsed1.rows : [];
+      const list2 = state.parsed2 ? state.parsed2.rows : [];
+
+      const agg1 = new Map();
+      list1.forEach(r => {
+        const entry = agg1.get(r.mdm) || { sumG: 0, count: 0, lSet: new Set(), kSet: new Set(), sample: null, richSample: null };
+        entry.count += 1;
+        const g = parseStrictNumber(r.cells.G);
+        if (g !== null) entry.sumG += g;
+        const lNum = parseStrictNumber(r.cells.L);
+        if (lNum !== null && lNum !== 0) entry.lSet.add(cleanFloatString(lNum));
+        if (r.cells.K) entry.kSet.add(r.cells.K);
+        if (!entry.sample) entry.sample = { row: r, fromV2: false };
+        if (!entry.richSample && (r.cells.I || r.cells.J || r.cells.K || r.cells.L)) {
+          entry.richSample = { row: r, fromV2: false };
+        }
+        agg1.set(r.mdm, entry);
+      });
+
+      const agg2 = new Map();
+      list2.forEach(r => {
+        const entry = agg2.get(r.mdm) || { sumG: 0, count: 0, lSet: new Set(), kSet: new Set(), sample: null, richSample: null };
+        entry.count += 1;
+        const g = parseStrictNumber(r.cells.G);
+        if (g !== null) entry.sumG += g;
+        const lNum = parseStrictNumber(r.cells.L);
+        if (lNum !== null && lNum !== 0) entry.lSet.add(cleanFloatString(lNum));
+        if (r.cells.K) entry.kSet.add(r.cells.K);
+        if (!entry.sample) entry.sample = { row: r, fromV2: true };
+        if (!entry.richSample && (r.cells.I || r.cells.J || r.cells.K || r.cells.L)) {
+          entry.richSample = { row: r, fromV2: true };
+        }
+        agg2.set(r.mdm, entry);
+      });
+
+      const allMdms = new Set([...agg1.keys(), ...agg2.keys()]);
+      const entries = [];
+      const warnings = [];
+      let skippedZeroCount = 0;
+
+      allMdms.forEach(mdm => {
+        const a1 = agg1.get(mdm) || { sumG: 0, count: 0, lSet: new Set(), kSet: new Set(), sample: null, richSample: null };
+        const a2 = agg2.get(mdm) || { sumG: 0, count: 0, lSet: new Set(), kSet: new Set(), sample: null, richSample: null };
+
+        const rawDelta = a2.sumG - a1.sumG;
+        const deltaG = cleanFloatNumber(rawDelta);
+
+        if (Math.abs(deltaG) <= DELTA_ZERO_TOL) {
+          skippedZeroCount += 1;
+          return;
+        }
+
+        const chosen = a2.richSample || a2.sample || a1.richSample || a1.sample;
+        if (!chosen) return;
+
+        const combinedL = new Set([...a1.lSet, ...a2.lSet]);
+        const combinedK = new Set([...a1.kSet, ...a2.kSet]);
+
+        let mVal = '';
+        let conflictL = false;
+
+        if (combinedL.size > 1) {
+          conflictL = true;
+          mVal = '';
+          warnings.push(`МДМ ${mdm}: разные коэффициенты перевода L (${Array.from(combinedL).join(', ')}) — M не пересчитано, проверьте вручную.`);
+        } else if (combinedL.size === 1) {
+          const lNum = Number(Array.from(combinedL)[0]);
+          mVal = cleanFloatNumber(deltaG / lNum);
+        } else {
+          mVal = '-';
+        }
+
+        if (combinedK.size > 1) {
+          warnings.push(`МДМ ${mdm}: разные единицы измерения ФГИС K (${Array.from(combinedK).join(', ')}) — взят образец из ${chosen.fromV2 ? 'в.2' : 'в.1'}.`);
+        }
+
+        entries.push({
+          mdm,
+          sampleRow: chosen.row,
+          fromV2: chosen.fromV2,
+          deltaG,
+          mVal,
+          conflictL,
+          isNegative: deltaG < 0
+        });
+      });
+
+      if (skippedZeroCount > 0) {
+        warnings.unshift(`Пропущено кодов МДМ с нулевой суммарной дельтой (ΔG = 0): ${skippedZeroCount}.`);
+      }
+
+      return { entries, warnings, skippedZeroCount };
+    }
+
+    function renderStats() {
+      const total = state.results.length;
+      const changed = state.results.filter(r => r.status === 'changed').length;
+      const added = state.results.filter(r => r.status === 'added').length;
+      const deleted = state.deletedRows.length;
+      const same = state.results.filter(r => r.status === 'same').length;
+
+      const items = [
+        { tab: 'all', label: 'Всего в в.2', val: total },
+        { tab: 'changed', label: 'Изменено', val: changed },
+        { tab: 'added', label: 'Добавлено в в.2', val: added },
+        { tab: 'deleted', label: 'Удалено из в.1', val: deleted },
+        { tab: 'all_same', label: 'Без изменений', val: same }
+      ];
+
+      $('statsGrid').innerHTML = items.map(it =>
+        `<div class="stat-card ${state.activeTab === it.tab ? 'active' : ''}" data-stat-tab="${it.tab}">
+          <div class="stat-label">${it.label}</div>
+          <div class="stat-val">${it.val}</div>
+        </div>`
+      ).join('');
+
+      document.querySelectorAll('[data-stat-tab]').forEach(el => {
+        el.addEventListener('click', () => {
+          const t = el.getAttribute('data-stat-tab');
+          state.activeTab = t === 'all_same' ? 'all' : t;
+          if (t === 'all_same') $('chkHideSame').checked = false;
+          updateTabButtons();
+          renderStats();
+          renderTable();
+        });
+      });
+    }
+
+    function updateTabButtons() {
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-tab') === state.activeTab);
+      });
+    }
+
+    function getRowDescription(item, showDelta) {
+      if (item.status === 'added') return 'Новая позиция (добавлена в в.2)';
+      if (item.status === 'deleted') return 'Удалена в в.2';
+      return buildDiffText(item.diffs, showDelta);
+    }
+
+    function renderTable() {
+      const tbody = $('diffBody');
+      const query = $('searchInput').value.trim().toLowerCase();
+      const hideSame = $('chkHideSame').checked;
+      const showDelta = $('chkShowDelta').checked;
+
+      let source = [];
+      if (state.activeTab === 'deleted') source = state.deletedRows;
+      else if (state.activeTab === 'changed') source = state.results.filter(r => r.status === 'changed');
+      else if (state.activeTab === 'added') source = state.results.filter(r => r.status === 'added');
+      else source = state.results;
+
+      const filtered = source.filter(item => {
+        if (hideSame && item.status === 'same') return false;
+        if (!query) return true;
+        const desc = getRowDescription(item, showDelta);
+        const hay = `${item.pos} ${item.mdm} ${item.name} ${desc}`.toLowerCase();
+        return hay.includes(query);
+      });
+
+      $('shownCount').textContent = `Показано: ${filtered.length}`;
+
+      const frag = document.createDocumentFragment();
+      filtered.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.className = `status-${item.status}`;
+
+        const diffMap = new Map(item.diffs.map(d => [d.letter, d]));
+        const desc = getRowDescription(item, showDelta);
+
+        let html = `
+          <td>${escapeHtml(item.pos)}</td>
+          <td>${escapeHtml(item.name)}</td>
+          <td><b>${escapeHtml(item.mdm)}</b></td>
+        `;
+
+        COMPARE_COLS.forEach(col => {
+          const d = diffMap.get(col.letter);
+          const val = item.cells[col.letter];
+          if (d) {
+            html += `<td class="cell-diff"><span class="old-val">${escapeHtml(d.oldVal || 'пусто')}</span>${escapeHtml(d.newVal || 'пусто')}</td>`;
+          } else {
+            html += `<td>${escapeHtml(val)}</td>`;
+          }
+        });
+
+        html += `<td style="min-width:260px;">${escapeHtml(desc)}</td>`;
+        tr.innerHTML = html;
+        frag.appendChild(tr);
+      });
+
+      tbody.innerHTML = '';
+      tbody.appendChild(frag);
+    }
+
+    function deepCloneStyle(style) {
+      if (!style) return {};
+      try {
+        return JSON.parse(JSON.stringify(style));
+      } catch {
+        return Object.assign({}, style);
+      }
+    }
+
+    function triggerImmediateDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.rel = 'noopener';
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => {
+        if (a.parentNode) a.parentNode.removeChild(a);
+        URL.revokeObjectURL(url);
+      }, 60000);
+      setDownloadStatus(`Скачано: ${filename}`);
+      showToast('Файл скачан');
+    }
+
+    function addDetailSheet(wb, title, items, fillArgb) {
+      const existing = wb.getWorksheet(title);
+      if (existing) wb.removeWorksheet(existing.id);
+
+      const ws = wb.addWorksheet(title);
+      const headers = [
+        'Поз.', 'Наименование', 'Код МДМ',
+        'Количество', 'Масса 1 ед., кг.', 'Наименование кода заказа',
+        'Код ресурса (ФГИС)', 'Ед. измерения (ФГИС)',
+        'Коэф. Перевода', 'Кол-во с Кпер.', 'Примечание',
+        'Комментарий'
+      ];
+      const hRow = ws.addRow(headers);
+      hRow.font = { bold: true };
+      hRow.alignment = { wrapText: true, vertical: 'middle', horizontal: 'center' };
+      hRow.eachCell(cell => {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
+        cell.border = {
+          top: { style: 'thin' }, left: { style: 'thin' },
+          bottom: { style: 'thin' }, right: { style: 'thin' }
+        };
+      });
+
+      items.forEach(item => {
+        const row = ws.addRow([
+          item.pos, item.name, item.mdm,
+          ...COMPARE_COLS.map(c => item.cells[c.letter]),
+          title === 'Добавлено' ? 'Новая позиция (добавлена в в.2)' : 'Удалена в в.2 (была в в.1)'
+        ]);
+        row.eachCell(cell => {
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillArgb } };
+          cell.border = {
+            top: { style: 'thin' }, left: { style: 'thin' },
+            bottom: { style: 'thin' }, right: { style: 'thin' }
+          };
+          cell.alignment = { wrapText: true, vertical: 'middle' };
+        });
+      });
+
+      const widths = [10, 42, 14, 14, 15, 36, 20, 14, 16, 16, 24, 34];
+      widths.forEach((w, i) => {
+        ws.getColumn(i + 1).width = w;
+      });
+    }
+
+    async function exportHighlightedV2(e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      if (!state.buffer2 || !state.parsed2 || !state.parsed2.ok) return;
+
+      try {
+        setDownloadStatus('Формирование в.2...');
+        const wb = new ExcelJS.Workbook();
+        await wb.xlsx.load(state.buffer2.slice(0));
+        const sheetRes = findSheetStrict(wb, $('sheet2').value);
+        if (!sheetRes.ws) {
+          showToast(sheetRes.error || 'Не найден целевой лист в в.2');
+          return;
+        }
+        const ws = sheetRes.ws;
+
+        const headerRow = state.parsed2.headerRow;
+        const showDelta = $('chkShowDelta').checked;
+        const byRow = new Map(state.results.map(r => [r.rowNum, r]));
+
+        const hCell = ws.getRow(headerRow).getCell(15);
+        hCell.style = deepCloneStyle(ws.getRow(headerRow).getCell(14).style);
+        hCell.value = 'Изменения (в.1 → в.2)';
+        hCell.alignment = Object.assign({}, hCell.alignment || {}, { wrapText: true, vertical: 'middle', horizontal: 'center' });
+        ws.getColumn(15).width = 55;
+
+        const FILL_CHANGED = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFC000' } };
+        const FILL_ADDED = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFBDD7EE' } };
+
+        byRow.forEach((item, rowNum) => {
+          const row = ws.getRow(rowNum);
+          const desc = getRowDescription(item, showDelta);
+          if (item.status === 'changed' || item.status === 'added') {
+            const targetFill = item.status === 'changed' ? FILL_CHANGED : FILL_ADDED;
+            for (let c = 1; c <= 14; c++) {
+              const cell = row.getCell(c);
+              const cloned = deepCloneStyle(cell.style);
+              cloned.fill = deepCloneStyle(targetFill);
+              cell.style = cloned;
+            }
+          }
+          if (desc) {
+            const oCell = row.getCell(15);
+            const oStyle = deepCloneStyle(row.getCell(14).style);
+            oStyle.fill = item.status === 'changed'
+              ? deepCloneStyle(FILL_CHANGED)
+              : item.status === 'added'
+                ? deepCloneStyle(FILL_ADDED)
+                : oStyle.fill;
+            oStyle.alignment = { wrapText: true, vertical: 'middle', horizontal: 'left' };
+            oCell.style = oStyle;
+            oCell.value = desc;
+
+            const lines = desc.split('\n').reduce((acc, part) => acc + Math.max(1, Math.ceil(part.length / 52)), 0);
+            row.height = Math.max(row.height || 18, lines * 14.5 + 8);
+          }
+        });
+
+        const addedItems = state.results.filter(r => r.status === 'added');
+        addDetailSheet(wb, 'Добавлено', addedItems, 'FFBDD7EE');
+        addDetailSheet(wb, 'Удалено', state.deletedRows, 'FFFECACA');
+
+        const outBuffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([outBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const baseName = state.fileName2.replace(/\.xlsx$/i, '') || 'в.2';
+        triggerImmediateDownload(blob, `${baseName}_с_подсветкой.xlsx`);
+      } catch (err) {
+        console.error(err);
+        setDownloadStatus('Ошибка при формировании в.2.xlsx');
+        showToast('Ошибка при формировании в.2.xlsx');
+      }
+    }
+
+    async function exportDozayavka(e) {
+      if (e) { e.preventDefault(); e.stopPropagation(); }
+      if (!state.parsed1 || !state.parsed1.ok || !state.parsed2 || !state.parsed2.ok || !state.buffer2) return;
+
+      const plan = computeDozayavkaPlan();
+      state.warnings = plan.warnings;
+      renderWarnings();
+
+      if (!plan.entries.length) {
+        setDownloadStatus('Нет изменений по количеству (G) для дозаявки');
+        showToast('Нет изменений по количеству (G) для дозаявки');
+        return;
+      }
+
+      try {
+        setDownloadStatus('Формирование дозаявки...');
+        const wbSrc1 = state.wb1;
+        const wbSrc2 = new ExcelJS.Workbook();
+        await wbSrc2.xlsx.load(state.buffer2.slice(0));
+        const res1 = findSheetStrict(wbSrc1, $('sheet1').value);
+        const res2 = findSheetStrict(wbSrc2, $('sheet2').value);
+        if (!res2.ws) {
+          showToast(res2.error || 'Не найден целевой лист в в.2');
+          return;
+        }
+        const wsSrc1 = res1.ws;
+        const wsSrc2 = res2.ws;
+
+        const wbOut = new ExcelJS.Workbook();
+        const wsOut = wbOut.addWorksheet('Лист1');
+
+        for (let c = 1; c <= 14; c++) {
+          const srcCol = wsSrc2.getColumn(c);
+          if (srcCol && srcCol.width) wsOut.getColumn(c).width = srcCol.width;
+        }
+
+        const headerRow = state.parsed2.headerRow;
+        const srcHeader = wsSrc2.getRow(headerRow);
+        const dstHeader = wsOut.addRow([]);
+        dstHeader.height = srcHeader.height;
+        for (let c = 1; c <= 14; c++) {
+          const sCell = srcHeader.getCell(c);
+          const dCell = dstHeader.getCell(c);
+          dCell.style = deepCloneStyle(sCell.style);
+          let val = unwrapCellValue(sCell.value);
+          if (typeof val === 'string') val = normalizeText(val);
+          dCell.value = val;
+        }
+
+        const FILL_NEGATIVE = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFECACA' } };
+        const FILL_CONFLICT = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFEF3C7' } };
+
+        plan.entries.forEach(entry => {
+          const srcWs = entry.fromV2 ? wsSrc2 : (wsSrc1 || wsSrc2);
+          const srcRow = srcWs.getRow(entry.sampleRow.rowNum);
+          const dstRow = wsOut.addRow([]);
+          dstRow.height = srcRow.height;
+
+          for (let c = 1; c <= 14; c++) {
+            const sCell = srcRow.getCell(c);
+            const dCell = dstRow.getCell(c);
+            dCell.style = deepCloneStyle(sCell.style);
+            let val = unwrapCellValue(sCell.value);
+            if (typeof val === 'number') val = cleanFloatNumber(val);
+            if (typeof val === 'string' && c !== 2) val = normalizeText(val);
+            dCell.value = val;
+          }
+
+          dstRow.getCell(7).value = entry.deltaG;
+          dstRow.getCell(13).value = entry.mVal;
+
+          if (entry.isNegative) {
+            for (let c = 1; c <= 14; c++) {
+              const cell = dstRow.getCell(c);
+              const cloned = deepCloneStyle(cell.style);
+              cloned.fill = deepCloneStyle(FILL_NEGATIVE);
+              cell.style = cloned;
+            }
+          } else if (entry.conflictL) {
+            const mCell = dstRow.getCell(13);
+            const cloned = deepCloneStyle(mCell.style);
+            cloned.fill = deepCloneStyle(FILL_CONFLICT);
+            mCell.style = cloned;
+          }
+        });
+
+        const outBuffer = await wbOut.xlsx.writeBuffer();
+        const blob = new Blob([outBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        const baseName = state.fileName2.replace(/\.xlsx$/i, '') || 'спецификация';
+        triggerImmediateDownload(blob, `дозаявка_${baseName}.xlsx`);
+
+        if (plan.warnings.length) {
+          showToast('Дозаявка скачана — есть предупреждения по МДМ/Кпер.');
+        }
+      } catch (err) {
+        console.error(err);
+        setDownloadStatus('Ошибка при формировании дозаявки');
+        showToast('Ошибка при формировании дозаявки');
+      }
+    }
+
+    [1, 2].forEach(num => {
+      const drop = $(`drop${num}`);
+      const card = $(`card${num}`);
+      const input = $(`input${num}`);
+      drop.addEventListener('click', () => input.click());
+      input.addEventListener('change', e => handleFileLoad(num, e.target.files[0]));
+
+      ['dragover', 'dragenter'].forEach(ev => {
+        card.addEventListener(ev, e => {
+          e.preventDefault();
+          card.classList.add('dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach(ev => {
+        card.addEventListener(ev, e => {
+          e.preventDefault();
+          card.classList.remove('dragover');
+        });
+      });
+      card.addEventListener('drop', e => {
+        const f = e.dataTransfer.files && e.dataTransfer.files[0];
+        if (f) handleFileLoad(num, f);
+      });
+
+      [`sheet${num}`, `header${num}`, `colPos${num}`, `colMdm${num}`].forEach(id => {
+        $(id).addEventListener('change', () => {
+          reparseFile(num);
+          if (state.parsed1 && state.parsed1.ok && state.parsed2 && state.parsed2.ok) {
+            runComparison();
+          } else {
+            $('btnDownloadV2').disabled = true;
+            $('btnDownloadDozayavka').disabled = true;
+          }
+        });
+      });
+    });
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeTab = btn.getAttribute('data-tab');
+        updateTabButtons();
+        renderStats();
+        renderTable();
+      });
+    });
+
+    $('searchInput').addEventListener('input', renderTable);
+    $('chkHideSame').addEventListener('change', renderTable);
+    $('chkShowDelta').addEventListener('change', renderTable);
+
+    $('btnDownloadV2').addEventListener('click', exportHighlightedV2);
+    $('btnDownloadDozayavka').addEventListener('click', exportDozayavka);
+
+    $('btnTheme').addEventListener('click', () => {
+      document.body.classList.toggle('dark');
+      $('btnTheme').textContent = document.body.classList.contains('dark') ? '☀️ Светлая тема' : '🌙 Тёмная тема';
+    });
+  </script>
+</body>
+</html>
